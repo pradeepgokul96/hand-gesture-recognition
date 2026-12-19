@@ -3,8 +3,10 @@
 Creates, in order (each step is safe to re-run; existing items are skipped):
   labels      status, track, priority and type labels
   issues      one issue per story in planning/user_stories.yml, titled "[ID] title"
+  order       pick order from planning/pick_order.yml: wave milestones, a pick-order block
+              on each issue, GitHub "blocked by" links and a "Start here" index issue
   project     a project board with Status (Todo / In Progress / In Review / Done),
-              Priority, Points, Role and Story ID fields, every story added as Todo
+              Pick order, Wave, Priority, Points, Role and Story ID fields; sort by Pick order
   codeowners  .github/CODEOWNERS from planning/team.yml (cross-track reviewers)
   invite      collaborator invitations from planning/team.yml (only with --invite)
   settings    squash-merge only, delete branches after merge
@@ -37,7 +39,15 @@ STORIES = ROOT / "planning" / "user_stories.yml"
 TEAM = ROOT / "planning" / "team.yml"
 CODEOWNERS = ROOT / ".github" / "CODEOWNERS"
 
-ALL_STEPS = ["labels", "issues", "project", "codeowners", "invite", "settings", "protect"]
+PICK_ORDER = ROOT / "planning" / "pick_order.yml"
+INDEX_TITLE = "[START] Story pick order: read this before taking a story"
+ORDER_START, ORDER_END = "<!-- pick-order:start -->", "<!-- pick-order:end -->"
+PICK_RULE = (
+    "Take the **lowest pick number in your track** whose *blocked by* stories are all closed. "
+    "Assign yourself before you start; never take a story someone else is assigned to."
+)
+
+ALL_STEPS = ["labels", "issues", "order", "project", "codeowners", "invite", "settings", "protect"]
 REQUIRED_CHECKS = ["Lint (ruff)", "Course rules", "Unit tests", "Linked story"]
 ROLES = ["A1", "A2", "B1", "B2", "M5", "Team"]
 STATUS_OPTIONS = [
@@ -73,8 +83,8 @@ class Gh:
             raise RuntimeError(f"{' '.join(cmd)}\n{result.stderr.strip()}")
         return result.stdout if result.returncode == 0 else None
 
-    def json(self, *args: str, read: bool = True):
-        out = self(*args, read=read)
+    def json(self, *args: str, read: bool = True, check: bool = True):
+        out = self(*args, read=read, check=check)
         return json.loads(out) if out else None
 
 
@@ -160,6 +170,167 @@ def step_issues(gh: Gh, repo: str, plan: dict) -> None:
     print(f"  {created} issues created, {len(plan['stories']) - created} already existed")
 
 
+def pick_positions(order: dict) -> dict[str, tuple[int, str]]:
+    """Story ID -> (pick number, wave name)."""
+    positions, n = {}, 0
+    for wave in order["waves"]:
+        for story_id in wave["stories"]:
+            n += 1
+            positions[story_id] = (n, wave["name"])
+    return positions
+
+
+def rest_issues(gh: Gh, repo: str) -> dict[str, dict]:
+    """Story ID -> REST issue (number, id, title, body, state, milestone)."""
+    found, page = {}, 1
+    while True:
+        batch = gh.json("api", f"repos/{repo}/issues?state=all&per_page=100&page={page}")
+        if not batch:
+            break
+        for issue in batch:
+            title = issue["title"]
+            if "pull_request" not in issue and title.startswith("[") and "]" in title:
+                found[title[1 : title.index("]")]] = issue
+        page += 1
+    return found
+
+
+def order_block(story_id: str, positions, order: dict, issues: dict) -> str:
+    def ref(i: str) -> str:
+        return f"#{issues[i]['number']} ({i})" if i in issues else i
+
+    number, wave = positions[story_id]
+    blockers = order["blocked_by"].get(story_id, [])
+    unblocks = [k for k, v in order["blocked_by"].items() if story_id in v]
+    unblocks.sort(key=lambda k: positions[k][0])
+    lines = [
+        ORDER_START,
+        f"> **Pick order {number} of {len(positions)}** · {wave}",
+        f"> **Blocked by:** {', '.join(ref(b) for b in blockers) if blockers else 'nothing, ready to start'}",
+        f"> **Unblocks:** {', '.join(ref(u) for u in unblocks) if unblocks else 'nothing'}",
+        f"> {PICK_RULE}",
+        ORDER_END,
+    ]
+    return "\n".join(lines)
+
+
+def with_block(body: str | None, block: str) -> str:
+    body = body or ""
+    if ORDER_START in body and ORDER_END in body:
+        before, rest = body.split(ORDER_START, 1)
+        after = rest.split(ORDER_END, 1)[1]
+        return before + block + after
+    return f"{block}\n\n{body}"
+
+
+def step_order(gh: Gh, repo: str, plan: dict, order: dict) -> None:
+    positions = pick_positions(order)
+    issues = rest_issues(gh, repo)
+    missing = [s for s in positions if s not in issues]
+    if missing:
+        print(f"  ! no issue yet for {', '.join(missing)}; run the issues step first")
+
+    # Milestones, one per wave, numbered so they list in order.
+    milestones = {
+        m["title"]: m["number"]
+        for m in gh.json("api", f"repos/{repo}/milestones?state=all&per_page=100") or []
+    }
+    for wave in order["waves"]:
+        if wave["name"] not in milestones:
+            made = gh.json(
+                "api", "-X", "POST", f"repos/{repo}/milestones",
+                "-f", f"title={wave['name']}", "-f", f"description={wave['goal']}", read=False,
+            )  # fmt: skip
+            milestones[wave["name"]] = made["number"] if made else None
+    print(f"  {len(order['waves'])} wave milestones ready")
+
+    # Pick-order block at the top of every issue, plus its wave milestone.
+    updated = 0
+    for story_id, (_, wave) in positions.items():
+        issue = issues.get(story_id)
+        if not issue:
+            continue
+        body = with_block(issue.get("body"), order_block(story_id, positions, order, issues))
+        current_ms = (issue.get("milestone") or {}).get("number")
+        if body == issue.get("body") and current_ms == milestones.get(wave):
+            continue
+        payload = {"body": body}
+        if milestones.get(wave):
+            payload["milestone"] = milestones[wave]
+        gh(
+            "api",
+            "-X",
+            "PATCH",
+            f"repos/{repo}/issues/{issue['number']}",
+            "--input",
+            "-",
+            stdin=json.dumps(payload),
+        )
+        updated += 1
+    print(f"  {updated} issues given a pick number and wave")
+
+    # Native GitHub "blocked by" links (shows a Blocked badge in issue lists).
+    linked = 0
+    for story_id, blockers in order["blocked_by"].items():
+        issue = issues.get(story_id)
+        if not issue:
+            continue
+        existing = gh.json(
+            "api", f"repos/{repo}/issues/{issue['number']}/dependencies/blocked_by", check=False
+        )
+        if existing is None and not gh.dry_run:
+            print(
+                "  ! GitHub issue dependencies not available here; the blocked-by text in each issue still applies"
+            )
+            break
+        have = {d["number"] for d in existing or []}
+        for blocker in blockers:
+            b = issues.get(blocker)
+            if b and b["number"] not in have:
+                gh(
+                    "api", "-X", "POST", f"repos/{repo}/issues/{issue['number']}/dependencies/blocked_by",
+                    "-F", f"issue_id={b['id']}", check=False,
+                )  # fmt: skip
+                linked += 1
+    print(f"  {linked} blocked-by links added")
+
+    # One index issue listing the whole order.
+    titles = {s["id"]: s["title"] for s in plan["stories"]}
+    sections = [f"{PICK_RULE}\n\nTicked = closed. Bold numbers are pick order; #numbers are issue links."]
+    for wave in order["waves"]:
+        rows = [f"## {wave['name']}\n\n{wave['goal']}\n"]
+        for story_id in wave["stories"]:
+            issue = issues.get(story_id)
+            done = "x" if issue and issue["state"] == "closed" else " "
+            ref = f"#{issue['number']}" if issue else story_id
+            rows.append(
+                f"- [{done}] **{positions[story_id][0]}.** {ref} {story_id} {titles.get(story_id, '')}"
+            )
+        sections.append("\n".join(rows))
+    body = "\n\n".join(sections)
+    index = next((i for i in rest_issues_all(gh, repo) if i["title"] == INDEX_TITLE), None)
+    if index:
+        gh("api", "-X", "PATCH", f"repos/{repo}/issues/{index['number']}", "-f", f"body={body}")
+        print(f"  updated index issue #{index['number']}")
+    else:
+        made = gh.json(
+            "api", "-X", "POST", f"repos/{repo}/issues",
+            "-f", f"title={INDEX_TITLE}", "-f", f"body={body}", "-f", "labels[]=documentation", read=False,
+        )  # fmt: skip
+        if made:
+            print(f"  created index issue #{made['number']}: pin it (issue page > Pin issue)")
+
+
+def rest_issues_all(gh: Gh, repo: str) -> list[dict]:
+    out, page = [], 1
+    while True:
+        batch = gh.json("api", f"repos/{repo}/issues?state=all&per_page=100&page={page}")
+        if not batch:
+            return out
+        out += [i for i in batch if "pull_request" not in i]
+        page += 1
+
+
 def find_or_create_project(gh: Gh, owner: str, title: str) -> dict | None:
     listing = gh.json("project", "list", "--owner", owner, "--format", "json", "--limit", "100")
     for project in (listing or {}).get("projects", []):
@@ -194,9 +365,11 @@ def project_fields(gh: Gh, number: int, owner: str) -> dict[str, dict]:
     return {f["name"]: f for f in (data or {}).get("fields", [])}
 
 
-def ensure_fields(gh: Gh, number: int, owner: str) -> dict[str, dict]:
+def ensure_fields(gh: Gh, number: int, owner: str, waves: list[str]) -> dict[str, dict]:
     fields = project_fields(gh, number, owner)
     wanted = {
+        "Pick order": ["--data-type", "NUMBER"],
+        "Wave": ["--data-type", "SINGLE_SELECT", "--single-select-options", ",".join(waves)],
         "Priority": ["--data-type", "SINGLE_SELECT", "--single-select-options", "Must,Should,Could"],
         "Role": ["--data-type", "SINGLE_SELECT", "--single-select-options", ",".join(ROLES)],
         "Points": ["--data-type", "NUMBER"],
@@ -217,7 +390,7 @@ def option_id(field: dict, name: str) -> str | None:
     return None
 
 
-def step_project(gh: Gh, repo: str, plan: dict, title: str) -> int | None:
+def step_project(gh: Gh, repo: str, plan: dict, order: dict, title: str) -> int | None:
     owner, name = repo.split("/")
     project = find_or_create_project(gh, owner, title)
     if not project:
@@ -225,7 +398,8 @@ def step_project(gh: Gh, repo: str, plan: dict, title: str) -> int | None:
         return None
     number, project_id = project["number"], project["id"]
     gh("project", "link", str(number), "--owner", owner, "--repo", name, check=False)
-    fields = ensure_fields(gh, number, owner)
+    fields = ensure_fields(gh, number, owner, [w["name"] for w in order["waves"]])
+    positions = pick_positions(order)
 
     items = gh.json(
         "project", "item-list", str(number), "--owner", owner, "--format", "json", "--limit", "500"
@@ -259,6 +433,9 @@ def step_project(gh: Gh, repo: str, plan: dict, title: str) -> int | None:
             "Points": ("number", story["points"]),
             "Story ID": ("text", story["id"]),
         }
+        if story["id"] in positions:
+            values["Pick order"] = ("number", positions[story["id"]][0])
+            values["Wave"] = ("single", positions[story["id"]][1])
         for field_name, (kind, value) in values.items():
             field = fields.get(field_name)
             if not field:
@@ -409,7 +586,7 @@ def main() -> int:
             parser.error("could not detect the repo; pass --repo owner/name")
         repo = info["nameWithOwner"]
 
-    plan, team = load_yaml(STORIES), load_yaml(TEAM)
+    plan, team, order = load_yaml(STORIES), load_yaml(TEAM), load_yaml(PICK_ORDER)
     print(f"Repo: {repo}{'  (dry run)' if args.dry_run else ''}")
 
     code_owners = CODEOWNERS.exists()
@@ -419,8 +596,10 @@ def main() -> int:
             step_labels(gh, repo, plan)
         elif step == "issues":
             step_issues(gh, repo, plan)
+        elif step == "order":
+            step_order(gh, repo, plan, order)
         elif step == "project":
-            step_project(gh, repo, plan, args.project_title)
+            step_project(gh, repo, plan, order, args.project_title)
         elif step == "codeowners":
             code_owners = step_codeowners(gh, team)
         elif step == "invite":

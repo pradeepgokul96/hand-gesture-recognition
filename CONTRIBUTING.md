@@ -16,7 +16,7 @@ Status shows as a `status: …` label on the issue and as the column on the proj
 
 ## Taking a story, step by step
 
-1. Open the project board, pick a **Todo** story (Must before Should before Could), and **assign yourself**.
+1. Open the **[START] Story pick order** issue (or filter issues by the current wave milestone). Take the **lowest pick number in your track** whose *Blocked by* stories are all closed; issues still waiting show a **Blocked** badge. **Assign yourself** before you start. The order lives in `planning/pick_order.yml`.
 2. Create a branch named after the story:
    ```bash
    git switch main && git pull

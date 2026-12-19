@@ -1,0 +1,59 @@
+# The order stories should be picked in. Pick number = position in this file (1 = first).
+#
+# Rule for developers: take the LOWEST pick number in your track whose "blocked by"
+# stories are all closed. Within a wave: Must before Should before Could.
+# scripts/setup_github.py --steps order turns this into milestones, a pick-order block
+# at the top of each issue, GitHub "blocked by" links and a "Start here" index issue.
+
+waves:
+  - name: "Wave 1: Foundation"
+    goal: Shared loader, split and metrics that every later story imports. Do these first.
+    stories: [F-1, F-3, F-2, F-5, F-4, F-6]
+  - name: "Wave 2: Baselines"
+    goal: Both prescribed baselines and a working predict.py; this banks 50% of each track's marks.
+    stories: [A-1, B-1, A-2, B-2, A-3, A-5, A-4, S-1, S-4, S-2]
+  - name: "Wave 3: Improvements"
+    goal: Classical improvements, each backed by a validation score. Must stories first.
+    stories: [A-6, B-3, B-6, B-7, B-8, A-8, A-7, A-11, B-4, B-9, A-9, A-10, B-5]
+  - name: "Wave 4: Evaluation and extra credit"
+    goal: Error analysis for both tracks, then the go/no-go on the integrated pipeline.
+    stories: [A-12, B-10, P-1, P-2, P-3]
+  - name: "Wave 5: Delivery and viva"
+    goal: Reproducible zips, Kaggle submissions, the deck and viva preparation.
+    stories: [S-3, S-5, S-6, S-7, S-8]
+
+# A story cannot start until every story listed here is closed.
+blocked_by:
+  F-2: [F-1]
+  F-6: [F-1]
+  A-1: [F-1, F-2]
+  A-2: [A-1]
+  A-3: [A-2, F-3]
+  A-4: [A-3, F-6]
+  A-5: [A-3]
+  A-6: [A-3, F-6]
+  A-7: [A-3, F-6]
+  A-8: [A-3]
+  A-9: [A-8]
+  A-10: [A-3]
+  A-11: [A-3]
+  A-12: [A-4, A-5, A-6]
+  B-1: [F-1]
+  B-2: [B-1, F-2, F-3]
+  B-3: [B-2]
+  B-4: [B-3]
+  B-5: [B-2]
+  B-6: [B-3]
+  B-7: [B-6]
+  B-8: [B-7]
+  B-9: [B-3]
+  B-10: [B-6]
+  P-1: [A-4, B-6, S-2]
+  P-2: [P-1]
+  P-3: [P-2]
+  S-1: [A-3, B-2]
+  S-2: [S-1]
+  S-3: [S-1]
+  S-5: [S-2, A-12, B-10]
+  S-6: [A-12, B-10, B-8]
+  S-7: [S-6]
