@@ -1,0 +1,44 @@
+# Keeps every user story's status visible without anyone updating it by hand.
+#
+#   issue opened / reopened        -> Todo
+#   someone assigns themselves     -> In progress
+#   last assignee removed          -> Todo
+#   PR opened that says "Closes #N" -> In review   (draft PR -> In progress)
+#   PR closed without merging      -> In progress
+#   PR merged / issue closed       -> Done
+#
+# Status is shown as a "status: ..." label on the issue. If the repository has a
+# PROJECT_TOKEN secret and a PROJECT_NUMBER variable (see CONTRIBUTING.md), the
+# Status column on the project board is moved too.
+name: Story status
+
+on:
+  issues:
+    types: [opened, reopened, assigned, unassigned, closed]
+  pull_request:
+    types: [opened, reopened, ready_for_review, converted_to_draft, edited, closed]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: story-status-${{ github.event.issue.number || github.event.pull_request.number }}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/github-script@v7
+        env:
+          PROJECT_NUMBER: ${{ vars.PROJECT_NUMBER }}
+          HAS_PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN != '' }}
+        with:
+          github-token: ${{ secrets.PROJECT_TOKEN || secrets.GITHUB_TOKEN }}
+          script: |
+            const run = require('./.github/scripts/story_status.js');
+            await run({ github, context, core });

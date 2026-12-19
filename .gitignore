@@ -1,0 +1,29 @@
+# Data and caches never go into git (HaGRID is ~1M images)
+data/
+cache/
+*.npy
+*.npz
+outputs/
+submissions/*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Trained models ARE committed (the organisers need them), but only the final ones:
+# put them in trackA/models/ or trackB/models/. Scratch models go here:
+scratch_models/

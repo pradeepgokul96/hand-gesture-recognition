@@ -1,0 +1,20 @@
+name: Bug
+description: Something in the code is broken or gives wrong numbers
+title: "[Bug] "
+labels: ["bug", "status: todo"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Command or notebook cell to reproduce
+      render: shell
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or branch

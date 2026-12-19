@@ -1,0 +1,453 @@
+# Source of truth for the backlog. scripts/setup_github.py turns each entry into a
+# GitHub issue titled "[ID] title" and adds it to the project board.
+# Owners are roles; planning/team.yml maps roles to GitHub usernames.
+
+sections:
+  foundation: {label: "area: foundation", name: "Shared foundation"}
+  trackA: {label: "track: A", name: "Track A: hand detection"}
+  trackB: {label: "track: B", name: "Track B: gesture classification"}
+  pipeline: {label: "area: pipeline", name: "Optional integrated pipeline (+10)"}
+  delivery: {label: "area: delivery", name: "Packaging, submission and viva"}
+
+stories:
+  # ---------------- Shared foundation ----------------
+  - id: F-1
+    section: foundation
+    title: Shared HaGRID annotation loader
+    story: As a developer, I want one loader for HaGRID annotations, so that every script reads the same boxes, labels and person IDs.
+    acceptance:
+      - Normalised [x, y, w, h] converted to pixels
+      - Only the 15 project classes kept
+      - Boxes drawn on 5 sample images look correct
+    owner: M5
+    points: 3
+    priority: Must
+  - id: F-2
+    section: foundation
+    title: Person-independent train/validation split
+    story: As an evaluator, I want training and validation split by person, so that scores show how the model does on people it has never seen.
+    acceptance:
+      - Split on user_id with StratifiedGroupKFold or GroupShuffleSplit
+      - An assert confirms no user_id is in both sets
+      - Split saved to file with seed 42
+      - Both tracks import the same split
+    owner: M5
+    points: 2
+    priority: Must
+  - id: F-3
+    section: foundation
+    title: Shared metrics module
+    story: As a developer, I want one metrics module, so that every result is computed the same way.
+    acceptance:
+      - IoU returns 1 for identical boxes and 0 for disjoint boxes or a miss
+      - Mean IoU over images
+      - macro-F1 matches sklearn f1_score(average="macro")
+    owner: M5
+    points: 2
+    priority: Must
+  - id: F-4
+    section: foundation
+    title: Repository layout and review rule
+    story: As a developer, I want a repo with common/, trackA/, trackB/ and pipeline/ folders, so that all three zips build from one codebase.
+    acceptance:
+      - Layout created and shared
+      - random_state=42 used everywhere
+      - No merge to main without a review from the cross-track buddy
+    owner: M5
+    points: 2
+    priority: Must
+  - id: F-5
+    section: foundation
+    title: Shared experiment log
+    story: As a team member, I want a shared experiment log, so that every change has a validation score and an owner for the slides and peer ratings.
+    acceptance:
+      - "Columns: date, owner, track, change, parameters, validation score, time, commit, kept?"
+      - Every experiment that was run has a row, including failures
+    owner: M5
+    points: 1
+    priority: Must
+  - id: F-6
+    section: foundation
+    title: Bounding-box statistics
+    story: As a developer on Track A, I want box statistics, so that I can choose search scales, aspect ratios and a fallback box from data.
+    acceptance:
+      - 5th, 50th and 95th percentile box height in pixels
+      - Width-to-height ratio per gesture
+      - Box-centre heatmap
+      - Count of hands per image
+    owner: A2
+    points: 2
+    priority: Should
+
+  # ---------------- Track A ----------------
+  - id: A-1
+    section: trackA
+    title: HOG features for hand and background windows
+    story: As a developer, I want HOG features for hand and background windows, so that a classifier can learn what a hand looks like.
+    acceptance:
+      - "Positives: ground-truth box + 10% margin, resized to 64x64 grayscale"
+      - About 10 negatives per image with IoU < 0.1
+      - HOG with 9 orientations, 8x8 cells, 2x2 blocks
+      - Features cached as .npy
+    owner: A1
+    points: 3
+    priority: Must
+  - id: A-2
+    section: trackA
+    title: LinearSVC with hard-negative mining
+    story: As a developer, I want a LinearSVC trained with hard-negative mining, so that the detector learns from the background it confuses with hands.
+    acceptance:
+      - LinearSVC with C=0.01
+      - One mining round over training images with false positives capped per image
+      - Retrained model saved with joblib
+    owner: A1
+    points: 3
+    priority: Must
+  - id: A-3
+    section: trackA
+    title: Sliding-window detector with NMS
+    story: As the critic system, I want a sliding-window detector, so that I get a box around the hand in a full photo.
+    acceptance:
+      - Image pyramid at 1/1.25 per level, 16 px stride, non-maximum suppression
+      - Boxes returned as (x, y, w, h) in original pixels
+      - Baseline validation mean IoU logged
+    owner: A1
+    points: 5
+    priority: Must
+  - id: A-4
+    section: trackA
+    title: Always output one box, with fallback
+    story: As an evaluator, I want exactly one box for every image, so that no image scores 0 for a missed detection.
+    acceptance:
+      - Highest-scoring box returned
+      - Fallback prior box from F-6 when nothing fires
+      - Share of images using the fallback reported
+      - IoU before and after logged
+    owner: A1
+    points: 2
+    priority: Must
+  - id: A-5
+    section: trackA
+    title: Remove training margin from predicted boxes
+    story: As the critic system, I want the 10% training margin removed from predicted boxes, so that boxes fit the hand tightly.
+    acceptance:
+      - Output box shrunk by 1/1.2 around its centre
+      - IoU before and after logged
+    owner: A1
+    points: 1
+    priority: Must
+  - id: A-6
+    section: trackA
+    title: Speed up detection
+    story: As an evaluator, I want detection to run fast enough on our servers, so that the zip finishes on the hidden test set.
+    acceptance:
+      - Images downscaled to a working size
+      - HOG computed once per pyramid level
+      - Scales limited to the 5th-95th percentile hand size
+      - ms per image measured before and after
+      - IoU no lower
+    owner: A1
+    points: 5
+    priority: Must
+  - id: A-7
+    section: trackA
+    title: Multiple window aspect ratios
+    story: As the critic system, I want windows in more than one shape, so that tall and wide hands get well-fitting boxes.
+    acceptance:
+      - 2-3 aspect-ratio models (for example 64x64, 56x72, 72x56)
+      - Best calibrated score wins
+      - IoU per aspect-ratio bin logged
+    owner: A1
+    points: 5
+    priority: Should
+  - id: A-8
+    section: trackA
+    title: Skin-colour region proposals
+    story: As a developer, I want skin-colour regions as candidate windows, so that the SVM scores fewer windows and fewer background false alarms.
+    acceptance:
+      - YCrCb threshold, morphological opening and closing, contours above a minimum area
+      - Proposal recall (share of hands with a proposal at IoU >= 0.5) reported
+      - IoU and time logged
+    owner: A2
+    points: 5
+    priority: Should
+  - id: A-9
+    section: trackA
+    title: Learned skin-colour model
+    story: As a developer, I want a skin model learned from our own training data, so that skin detection adapts to HaGRID lighting.
+    acceptance:
+      - Cr-Cb histogram built from training users only
+      - Pixel-level ROC on validation users
+      - IoU compared with fixed thresholds
+    owner: A2
+    points: 3
+    priority: Could
+  - id: A-10
+    section: trackA
+    title: Box refinement
+    story: As the critic system, I want boxes refined after detection, so that more of them reach IoU >= 0.75.
+    acceptance:
+      - Ridge regression on HOG offsets or tightening to the largest skin region
+      - Mean IoU and share >= 0.75 before and after
+    owner: A2
+    points: 5
+    priority: Could
+  - id: A-11
+    section: trackA
+    title: Tune NMS and score thresholds
+    story: As a developer, I want NMS and score thresholds tuned on validation, so that the final settings are justified by data.
+    acceptance:
+      - Grid over NMS IoU 0.3-0.5 and top-k fusion
+      - Chosen values and scores in the log
+    owner: A2
+    points: 2
+    priority: Should
+  - id: A-12
+    section: trackA
+    title: Track A evaluation and error analysis
+    story: As a viva examiner, I want a full Track A evaluation, so that I can see where the detector works and where it fails.
+    acceptance:
+      - Mean IoU, share >= 0.5 and >= 0.75, ms per image
+      - Results by hand size, lighting and background
+      - Ablation table from baseline to final
+      - Gallery of at least 20 failures
+    owner: A2
+    points: 5
+    priority: Must
+
+  # ---------------- Track B ----------------
+  - id: B-1
+    section: trackB
+    title: Crops that match the organisers' crops
+    story: As an evaluator, I want our training crops made the same way as the organisers' crops, so that the model sees test-like inputs.
+    acceptance:
+      - Margin, padding and size compared with organiser crops on 20 samples
+      - One make_crop() used in both training and predict.py
+    owner: B1
+    points: 2
+    priority: Must
+  - id: B-2
+    section: trackB
+    title: Prescribed baseline classifier
+    story: As a developer, I want the prescribed baseline classifier, so that we bank half of the Track B marks early.
+    acceptance:
+      - Crop padded to 64x64, grayscale, 28x28, flattened to 784 values in [0, 1]
+      - StandardScaler + SVC (RBF, C=1, gamma='scale') on 10,000 random crops
+      - Validation macro-F1 logged
+    owner: B1
+    points: 3
+    priority: Must
+  - id: B-3
+    section: trackB
+    title: HOG features for crops
+    story: As the critic system, I want HOG features of the hand, so that finger and palm shape drive the prediction.
+    acceptance:
+      - HOG at 8x8 and 16x16 cells on 64x64 crops
+      - Features cached
+      - macro-F1 compared with B-2
+    owner: B1
+    points: 3
+    priority: Must
+  - id: B-4
+    section: trackB
+    title: LBP, edge and colour-histogram features
+    story: As a developer, I want LBP, edge and colour-histogram feature blocks, so that we can test which extra cues help.
+    acceptance:
+      - Each block cached and scored alone and combined with HOG
+      - Every result logged, including blocks that do not help
+    owner: B1
+    points: 5
+    priority: Should
+  - id: B-5
+    section: trackB
+    title: Shape features from the hand outline
+    story: As a developer, I want shape features from the hand outline, so that finger count can inform the label.
+    acceptance:
+      - Skin mask, largest contour, 7 log-Hu moments, solidity, convexity-defect count
+      - Result logged honestly even if it fails
+    owner: B1
+    points: 3
+    priority: Could
+  - id: B-6
+    section: trackB
+    title: Classifier comparison
+    story: As a viva examiner, I want several classifiers compared on equal terms, so that the final choice is justified.
+    acceptance:
+      - At least 5 of LinearSVC, logistic regression, RBF SVC, random forest, HistGradientBoosting, kNN
+      - Same features and same folds
+      - Table of macro-F1, fit time and predict time
+    owner: B1
+    points: 5
+    priority: Must
+  - id: B-7
+    section: trackB
+    title: Person-grouped hyperparameter tuning
+    story: As a developer, I want hyperparameters tuned with person-grouped cross-validation, so that tuning does not leak identity.
+    acceptance:
+      - StratifiedGroupKFold with groups = user_id inside GridSearchCV
+      - Scaler and PCA inside the Pipeline
+      - scoring = f1_macro
+      - Best parameters logged
+    owner: B2
+    points: 3
+    priority: Must
+  - id: B-8
+    section: trackB
+    title: More-data versus more-tuning experiment
+    story: As a viva examiner, I want a more-data-versus-more-tuning experiment, so that the team can say which one pays off and why.
+    acceptance:
+      - "Arms: baseline 10k; more data at 20k, 40k, 80k; tuning at 10k; both at 40k"
+      - Learning curve plot
+      - macro-F1 gain per CPU-hour
+      - Conclusion stated in bias-variance terms
+    owner: B2
+    points: 5
+    priority: Must
+  - id: B-9
+    section: trackB
+    title: Augmentation and box jitter
+    story: As the critic system, I want the classifier to cope with flips, small rotations and shifted crops, so that it stays accurate on imperfect inputs.
+    acceptance:
+      - Flips checked as label-preserving for every class
+      - Rotations of +/-10-15 degrees and box jitter of +/-10%
+      - macro-F1 with and without logged
+    owner: B2
+    points: 3
+    priority: Should
+  - id: B-10
+    section: trackB
+    title: Track B evaluation and error analysis
+    story: As a viva examiner, I want a full Track B evaluation, so that I can see which gestures get confused.
+    acceptance:
+      - Accuracy, per-class F1, normalised confusion matrix
+      - Confusable pairs discussed (one/point, peace/two_up, palm/stop/four)
+      - Gallery of misclassified crops
+      - ms per crop over at least 1,000 crops
+    owner: B2
+    points: 3
+    priority: Must
+
+  # ---------------- Integrated pipeline ----------------
+  - id: P-1
+    section: pipeline
+    title: Go/no-go decision for the integrated pipeline
+    story: As a team member, I want a recorded go/no-go decision, so that extra credit never costs us guaranteed marks.
+    acceptance:
+      - Go only if Track A validation mean IoU is at least about 0.45, the Track B configuration is final, and both zips reproduce their CSVs
+      - Decision and reasons written in the log
+    owner: M5
+    points: 1
+    priority: Should
+  - id: P-2
+    section: pipeline
+    title: Classifier trained on imprecise boxes
+    story: As the critic system, I want the classifier trained on imprecise boxes, so that it still works on crops from our own detector.
+    acceptance:
+      - Trained on jittered ground-truth boxes and on detector boxes from training images
+      - macro-F1 on detector crops compared with ground-truth crops
+    owner: B2
+    points: 5
+    priority: Could
+  - id: P-3
+    section: pipeline
+    title: End-to-end predict command
+    story: As the critic system, I want one command that turns a full photo into a gesture label, so that both steps run end to end.
+    acceptance:
+      - Full image -> detector box -> make_crop() -> classifier label
+      - Separate zip with its own predict.py
+      - End-to-end accuracy and macro-F1 on held-out people
+    owner: B2
+    points: 3
+    priority: Could
+
+  # ---------------- Packaging, submission and viva ----------------
+  - id: S-1
+    section: delivery
+    title: predict.py for each track
+    story: As an evaluator, I want a predict.py for each track, so that I can produce predictions from raw inputs with one command.
+    acceptance:
+      - Takes an input folder and an output path
+      - Does all preprocessing itself
+      - Loads saved joblib models and never retrains
+      - Writes the CSV in the Kaggle format
+    owner: A1, B1
+    points: 3
+    priority: Must
+  - id: S-2
+    section: delivery
+    title: Pinned requirements tested in a clean environment
+    story: As an evaluator, I want pinned requirements tested in a clean environment, so that the zip runs on my server as it ran on yours.
+    acceptance:
+      - Exact == versions in requirements.txt
+      - Fresh virtualenv, install, run predict.py
+      - Regenerated CSV is identical to the uploaded Kaggle CSV
+    owner: M5
+    points: 2
+    priority: Must
+  - id: S-3
+    section: delivery
+    title: README in every zip
+    story: As an evaluator, I want a README in every zip, so that I can reproduce results without asking the team.
+    acceptance:
+      - Setup and run commands
+      - Expected runtime
+      - Model files listed
+      - Any extra data sources acknowledged
+    owner: M5
+    points: 1
+    priority: Must
+  - id: S-4
+    section: delivery
+    title: Rule-compliance check
+    story: As an evaluator, I want proof that no banned method is used, so that the submission is eligible.
+    acceptance:
+      - No CNN, transformer, pretrained model, OpenCV .xml cascade or default people detector
+      - Code searched for these before zipping (CI "Course rules" check)
+      - Every model trained by the team
+    owner: M5
+    points: 1
+    priority: Must
+  - id: S-5
+    section: delivery
+    title: Final Kaggle submissions
+    story: As an evaluator, I want final predictions on both Kaggle tracks, so that the team is ranked on the hidden test set.
+    acceptance:
+      - CSVs generated from the zips, not notebooks
+      - Both tracks submitted before the freeze
+      - Google form 1 filled with deck and zips
+    owner: M5
+    points: 1
+    priority: Must
+  - id: S-6
+    section: delivery
+    title: Presentation deck
+    story: As a viva examiner, I want a deck that follows the course guidelines, so that I can follow the whole project in 10 minutes.
+    acceptance:
+      - Title with names and roll numbers
+      - Executive summary of at most 3 slides
+      - "Both tracks: method, experiments, metrics, error analysis"
+      - Project journey including failures
+      - Team contributions taken from the log
+    owner: M5 + all
+    points: 5
+    priority: Must
+  - id: S-7
+    section: delivery
+    title: Viva readiness for every member
+    story: As a viva examiner, I want any team member to explain either track, so that the team-level viva mark reflects everyone.
+    acceptance:
+      - Each member has taught and been taught at least 3 components
+      - 2 mock vivas questioning each person on the track they did not build
+      - Gaps re-studied and re-tested
+    owner: All
+    points: 3
+    priority: Must
+  - id: S-8
+    section: delivery
+    title: Individual submissions
+    story: As a team member, I want my individual submissions done, so that my contribution is recorded fairly.
+    acceptance:
+      - Peer rating of each teammate and a short learning note submitted on Google form 2
+    owner: All
+    points: 1
+    priority: Must

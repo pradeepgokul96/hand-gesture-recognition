@@ -1,0 +1,46 @@
+name: User story
+description: A new piece of development work, written as a user story
+title: "[X-0] "
+labels: ["user story", "status: todo"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Put the story ID in the title, e.g. `[A-13] Detect two hands per image`.
+        To take this story: assign yourself. The status moves to **In progress** automatically.
+  - type: textarea
+    id: story
+    attributes:
+      label: User story
+      placeholder: As a <persona>, I want <capability>, so that <benefit>.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: One testable check per line. The story is done when every box is ticked.
+      value: |
+        - [ ]
+        - [ ] Validation result added to experiments/log.csv
+    validations:
+      required: true
+  - type: dropdown
+    id: track
+    attributes:
+      label: Track
+      options: [Foundation, "Track A: detection", "Track B: classification", Integrated pipeline, Packaging and viva]
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options: [Must, Should, Could]
+    validations:
+      required: true
+  - type: dropdown
+    id: points
+    attributes:
+      label: Story points
+      options: ["1", "2", "3", "5", "8"]
