@@ -4,7 +4,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from common.data import COLUMNS, load_hagrid_json, to_pixels
+from common.data import COLUMNS, load_course_csv, load_hagrid_json, to_pixels
+
+FIXTURE = Path(__file__).parent / "fixtures" / "course_annotations.csv"
 
 
 def write_json(tmp_path: Path, data: dict) -> Path:
@@ -58,3 +60,41 @@ def test_to_pixels_per_row_sizes():
     out = to_pixels(df, pd.Series([100, 200]), pd.Series([100, 400]))
     assert out["x"].tolist() == [50, 100]
     assert out["h"].tolist() == [10, 40]
+
+
+def test_csv_matches_json_contract():
+    df = load_course_csv(FIXTURE)
+    assert list(df.columns) == COLUMNS
+    assert df["label"].tolist() == ["grip", "three_gun", "grabbing", "peace"]
+    assert df.index.tolist() == [0, 1, 2, 3]
+
+
+def test_csv_boxes_unchanged():
+    row = load_course_csv(FIXTURE).iloc[0]
+    assert row[["x", "y", "w", "h"]].tolist() == pytest.approx(
+        [0.58925522, 0.47165869, 0.11796832, 0.11172018]
+    )
+    assert row["user_id"] == "a8fa668e0b527a529b505b82112b97c4"
+
+
+def test_csv_and_json_agree(tmp_path):
+    csv_path = tmp_path / "one.csv"
+    csv_path.write_text("image_id,sign,x,y,w,h,user_id\nimg1,call,0.1,0.2,0.3,0.4,u1\n")
+    json_path = write_json(
+        tmp_path, {"img1": {"bboxes": [[0.1, 0.2, 0.3, 0.4]], "labels": ["call"], "user_id": "u1"}}
+    )
+    pd.testing.assert_frame_equal(load_course_csv(csv_path), load_hagrid_json([json_path]), check_dtype=False)
+
+
+def test_csv_missing_user_id_raises(tmp_path):
+    p = tmp_path / "bad.csv"
+    p.write_text("image_id,sign,x,y,w,h,user_id\na,call,0.1,0.1,0.2,0.2,\nb,fist,0.1,0.1,0.2,0.2,u2\n")
+    with pytest.raises(ValueError, match="1 row"):
+        load_course_csv(p)
+
+
+def test_csv_missing_columns_raise(tmp_path):
+    p = tmp_path / "bad.csv"
+    p.write_text("image_id,gesture,x,y,w,h,user_id\na,call,0.1,0.1,0.2,0.2,u1\n")
+    with pytest.raises(ValueError, match="sign"):
+        load_course_csv(p)
