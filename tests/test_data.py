@@ -98,3 +98,10 @@ def test_csv_missing_columns_raise(tmp_path):
     p.write_text("image_id,gesture,x,y,w,h,user_id\na,call,0.1,0.1,0.2,0.2,u1\n")
     with pytest.raises(ValueError, match="sign"):
         load_course_csv(p)
+
+
+def test_csv_blank_user_id_raises(tmp_path):
+    p = tmp_path / "bad.csv"
+    p.write_text('image_id,sign,x,y,w,h,user_id\na,call,0.1,0.1,0.2,0.2," "\nb,fist,0.1,0.1,0.2,0.2,u2\n')
+    with pytest.raises(ValueError, match="1 row"):
+        load_course_csv(p)

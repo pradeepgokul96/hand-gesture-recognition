@@ -61,7 +61,7 @@ def load_course_csv(path: str | Path, classes: Iterable[str] = CLASSES) -> pd.Da
     if missing:
         raise ValueError(f"{path}: missing columns: {sorted(missing)}")
     df = df.rename(columns=CSV_COLUMNS)
-    no_user = int(df["user_id"].isna().sum())
+    no_user = int((df["user_id"].isna() | df["user_id"].astype(str).str.strip().eq("")).sum())
     if no_user:
         raise ValueError(f"{path}: {no_user} row(s) have no user_id")
     df = df[df["label"].isin(set(classes))]
