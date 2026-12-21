@@ -63,21 +63,34 @@ The code exists and two criteria are ticked, but nothing tests it. These tests p
 
 ```python
 def test_json_keeps_only_project_classes(tmp_path):
-    p = write_json(tmp_path, {"img1": {"bboxes": [[0.1, 0.2, 0.3, 0.4], [0.5, 0.5, 0.1, 0.1]],
-                                       "labels": ["call", "no_gesture"], "user_id": "u1"}})
+    p = write_json(
+        tmp_path,
+        {
+            "img1": {
+                "bboxes": [[0.1, 0.2, 0.3, 0.4], [0.5, 0.5, 0.1, 0.1]],
+                "labels": ["call", "no_gesture"],
+                "user_id": "u1",
+            }
+        },
+    )
     df = load_hagrid_json([p])
     assert list(df.columns) == COLUMNS
     assert df["label"].tolist() == ["call"]
     assert df.iloc[0][["x", "y", "w", "h"]].tolist() == [0.1, 0.2, 0.3, 0.4]
 
+
 def test_json_mismatched_boxes_and_labels_raise(tmp_path):
-    p = write_json(tmp_path, {"img1": {"bboxes": [[0, 0, 1, 1]], "labels": ["call", "fist"], "user_id": "u1"}})
+    p = write_json(
+        tmp_path, {"img1": {"bboxes": [[0, 0, 1, 1]], "labels": ["call", "fist"], "user_id": "u1"}}
+    )
     with pytest.raises(ValueError):
         load_hagrid_json([p])
+
 
 def test_json_empty_file_gives_empty_frame_with_columns(tmp_path):
     df = load_hagrid_json([write_json(tmp_path, {})])
     assert df.empty and list(df.columns) == COLUMNS
+
 
 def test_to_pixels_scales_and_does_not_mutate():
     df = pd.DataFrame([["i", "call", "u", 0.5, 0.25, 0.25, 0.5]], columns=COLUMNS)
@@ -85,8 +98,11 @@ def test_to_pixels_scales_and_does_not_mutate():
     assert out.iloc[0][["x", "y", "w", "h"]].tolist() == [320, 120, 160, 240]
     assert df.iloc[0]["x"] == 0.5
 
+
 def test_to_pixels_per_row_sizes():
-    df = pd.DataFrame([["a", "call", "u", 0.5, 0.5, 0.1, 0.1], ["b", "fist", "u", 0.5, 0.5, 0.1, 0.1]], columns=COLUMNS)
+    df = pd.DataFrame(
+        [["a", "call", "u", 0.5, 0.5, 0.1, 0.1], ["b", "fist", "u", 0.5, 0.5, 0.1, 0.1]], columns=COLUMNS
+    )
     out = to_pixels(df, pd.Series([100, 200]), pd.Series([100, 400]))
     assert out["x"].tolist() == [50, 100] and out["h"].tolist() == [10, 40]
 ```
@@ -133,28 +149,37 @@ It also has one hand-written row, `fake-no-gesture,no_gesture,0.1,0.1,0.2,0.2,u0
 ```python
 FIXTURE = Path(__file__).parent / "fixtures" / "course_annotations.csv"
 
+
 def test_csv_matches_json_contract():
     df = load_course_csv(FIXTURE)
     assert list(df.columns) == COLUMNS
     assert df["label"].tolist() == ["grip", "three_gun", "grabbing", "peace"]
     assert df.index.tolist() == [0, 1, 2, 3]
 
+
 def test_csv_boxes_unchanged():
     row = load_course_csv(FIXTURE).iloc[0]
-    assert row[["x", "y", "w", "h"]].tolist() == pytest.approx([0.58925522, 0.47165869, 0.11796832, 0.11172018])
+    assert row[["x", "y", "w", "h"]].tolist() == pytest.approx(
+        [0.58925522, 0.47165869, 0.11796832, 0.11172018]
+    )
     assert row["user_id"] == "a8fa668e0b527a529b505b82112b97c4"
+
 
 def test_csv_and_json_agree(tmp_path):
     csv_path = tmp_path / "one.csv"
     csv_path.write_text("image_id,sign,x,y,w,h,user_id\nimg1,call,0.1,0.2,0.3,0.4,u1\n")
-    json_path = write_json(tmp_path, {"img1": {"bboxes": [[0.1, 0.2, 0.3, 0.4]], "labels": ["call"], "user_id": "u1"}})
+    json_path = write_json(
+        tmp_path, {"img1": {"bboxes": [[0.1, 0.2, 0.3, 0.4]], "labels": ["call"], "user_id": "u1"}}
+    )
     pd.testing.assert_frame_equal(load_course_csv(csv_path), load_hagrid_json([json_path]), check_dtype=False)
+
 
 def test_csv_missing_user_id_raises(tmp_path):
     p = tmp_path / "bad.csv"
     p.write_text("image_id,sign,x,y,w,h,user_id\na,call,0.1,0.1,0.2,0.2,\nb,fist,0.1,0.1,0.2,0.2,u2\n")
     with pytest.raises(ValueError, match="1 row"):
         load_course_csv(p)
+
 
 def test_csv_missing_columns_raise(tmp_path):
     p = tmp_path / "bad.csv"
@@ -226,9 +251,10 @@ def test_draw_boxes_marks_edge_and_leaves_input():
     img = np.zeros((100, 100, 3), np.uint8)
     boxes = pd.DataFrame([["i", "call", "u", 10, 10, 20, 20]], columns=COLUMNS)
     out = draw_boxes(img, boxes)
-    assert tuple(out[30, 20]) == (0, 255, 0)   # bottom edge, y = 10 + 20
+    assert tuple(out[30, 20]) == (0, 255, 0)  # bottom edge, y = 10 + 20
     assert tuple(out[60, 60]) == (0, 0, 0)
     assert img.sum() == 0
+
 
 def test_find_image(tmp_path):
     (tmp_path / "call").mkdir()
@@ -237,17 +263,26 @@ def test_find_image(tmp_path):
     with pytest.raises(FileNotFoundError, match="missing"):
         find_image(tmp_path, "missing")
 
+
 def test_main_uses_each_images_own_size(tmp_path):
-    imgs = tmp_path / "imgs"; imgs.mkdir()
+    imgs = tmp_path / "imgs"
+    imgs.mkdir()
     cv2.imwrite(str(imgs / "small.png"), np.zeros((100, 100, 3), np.uint8))
-    cv2.imwrite(str(imgs / "big.png"), np.zeros((200, 400, 3), np.uint8))   # h=200, w=400
+    cv2.imwrite(str(imgs / "big.png"), np.zeros((200, 400, 3), np.uint8))  # h=200, w=400
     csv = tmp_path / "a.csv"
-    csv.write_text("image_id,sign,x,y,w,h,user_id\nsmall,call,0.5,0.5,0.25,0.25,u1\nbig,fist,0.5,0.5,0.25,0.25,u2\n")
-    assert main(["--annotations", str(csv), "--images", str(imgs), "--out", str(tmp_path / "out"), "--n", "10"]) == 0
+    csv.write_text(
+        "image_id,sign,x,y,w,h,user_id\nsmall,call,0.5,0.5,0.25,0.25,u1\nbig,fist,0.5,0.5,0.25,0.25,u2\n"
+    )
+    assert (
+        main(["--annotations", str(csv), "--images", str(imgs), "--out", str(tmp_path / "out"), "--n", "10"])
+        == 0
+    )
     assert sorted(p.stem for p in (tmp_path / "out").glob("*.jpg")) == ["big", "small"]
     big = cv2.imread(str(tmp_path / "out" / "big.jpg"))
-    assert big[150, 250][1] > 200   # bottom edge at y = 0.75*200, x = 250 inside 200..300
-    assert big[75, 60][1] < 50      # bottom edge if converted with the small image's 100x100 size: (50,50)-(75,75)
+    assert big[150, 250][1] > 200  # bottom edge at y = 0.75*200, x = 250 inside 200..300
+    assert (
+        big[75, 60][1] < 50
+    )  # bottom edge if converted with the small image's 100x100 size: (50,50)-(75,75)
 ```
 
 - [ ] **Step 2: Run to verify they fail**
