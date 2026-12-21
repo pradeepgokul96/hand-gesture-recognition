@@ -27,3 +27,4 @@ Thumbs.db
 # Trained models ARE committed (the organisers need them), but only the final ones:
 # put them in trackA/models/ or trackB/models/. Scratch models go here:
 scratch_models/
+graphify-out/

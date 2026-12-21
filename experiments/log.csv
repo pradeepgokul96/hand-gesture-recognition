@@ -1,1 +1,2 @@
 date,owner,story,track,change,parameters,val_metric,val_score,time_per_image_ms,commit,kept,notes
+2026-12-21,vinbhagat,F-1,foundation,course CSV loader + visual box check,"n=5 seed=42 data/train.csv (subset with downloaded images in data/photos/train)",visual box alignment,5/5 aligned,,442890d,yes,"82500 rows 15x5500; boxes normalised top-left; user_id lengths 32 (30336 rows) and 64 (52164 rows): check before F-2 split"
