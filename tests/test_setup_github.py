@@ -47,3 +47,13 @@ def test_team_codeowners_are_cross_track():
     for folder in ("/common/", "/trackA/", "/trackB/", "/pipeline/"):
         assert owners[folder], folder
     assert {r for roles in owners.values() for r in roles} <= set(team["members"])
+
+
+def test_team_codeowners_cover_everything_without_lockout():
+    team = setup_github.load_yaml(setup_github.TEAM)
+    owners = team["codeowners"]
+    # CODEOWNERS: the last matching line wins, so the catch-all must come first
+    assert next(iter(owners)) == "*"
+    # no path may rest on M5 alone: authors cannot approve their own PRs
+    for path, roles in owners.items():
+        assert len(roles) >= 2, path

@@ -10,9 +10,10 @@ members:
 # Cross-track review: each folder needs approval from a member of the OTHER track or M5,
 # so everyone learns both tracks for the viva.
 codeowners:
+  "*": [M5, A1, B1]  # catch-all: scripts/, tests/, planning/, experiments/, docs/ (listed first: last match wins)
   "/trackA/": [B1, B2, M5]
   "/trackB/": [A1, A2, M5]
   "/common/": [M5, A1, B1]
   "/pipeline/": [A1, B1, M5]
-  "/.github/": [M5]
-  "/requirements*.txt": [M5]
+  "/.github/": [M5, A1, B1]
+  "/requirements*.txt": [M5, A1, B1]

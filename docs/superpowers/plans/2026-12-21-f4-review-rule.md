@@ -16,7 +16,7 @@
 ## Global Constraints
 
 - Acceptance criteria to close: "random_state=42 used everywhere"; "No merge to main without a review from the cross-track buddy"; "Validation result added to `experiments/log.csv`". The layout criterion is already ticked.
-- The review rule comes from `planning/team.yml` `codeowners`: `/trackA/` → B1, B2, M5; `/trackB/` → A1, A2, M5; `/common/` → M5, A1, B1; `/pipeline/` → A1, B1, M5. Do not change these mappings.
+- The review rule comes from `planning/team.yml` `codeowners`: `/trackA/` → B1, B2, M5; `/trackB/` → A1, A2, M5; `/common/` → M5, A1, B1; `/pipeline/` → A1, B1, M5. Amended after the final review, with the user's approval: a catch-all `"*"` → M5, A1, B1 is listed first, and `/.github/` and `/requirements*.txt` → M5, A1, B1, so no path rests on M5 alone.
 - Protection settings are the ones `step_protect` already defines: 1 approval, code-owner reviews, checks `Lint (ruff)`, `Course rules`, `Unit tests`, `Linked story` all green, linear history.
 - Branch: `F-4-review-rule`, cut from `main`. It does not depend on the unmerged F-1 branch.
 - Before every push: `ruff check . && ruff format . && pytest && python scripts/check_rules.py`. Run tools through `.venv/bin/`.
