@@ -81,3 +81,21 @@ def test_seed_42_and_names_pass(tmp_path, monkeypatch):
 def test_seed_in_comment_is_ignored(tmp_path, monkeypatch):
     path = write(tmp_path, monkeypatch, "trackA/ok.py", "x = 1  # was random_state=0\n")
     assert check_rules.check([path])[0] == []
+
+
+def test_seed_in_docstring_or_string_is_ignored(tmp_path, monkeypatch):
+    src = '"""Pass random_state=0 to reproduce the paper."""\nlog.info("seed=0 gave bad folds")\n'
+    path = write(tmp_path, monkeypatch, "trackA/ok.py", src)
+    assert check_rules.check([path])[0] == []
+
+
+def test_annotated_wrong_seed_default_is_caught(tmp_path, monkeypatch):
+    path = write(tmp_path, monkeypatch, "trackA/m.py", "def f(seed: int = 0):\n    pass\n")
+    errors, _ = check_rules.check([path])
+    assert len(errors) == 1 and ":1:" in errors[0] and "must be 42" in errors[0]
+
+
+def test_hash_inside_string_does_not_hide_seed(tmp_path, monkeypatch):
+    path = write(tmp_path, monkeypatch, "trackA/m.py", 'ax.set_title("fold #1"); clf = SVC(random_state=0)\n')
+    errors, _ = check_rules.check([path])
+    assert len(errors) == 1 and "random_state=0" in errors[0]
