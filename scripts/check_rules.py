@@ -5,7 +5,10 @@ Fails the build when the code:
   * calls a pretrained OpenCV detector (Haar/LBP cascades, default HOG people detector, cv2.dnn),
   * commits pretrained weight files or cascade XMLs,
   * commits a file too large for GitHub, or images outside tests/fixtures and docs/,
-  * leaves a requirements*.txt line unpinned (organisers must install the exact versions).
+  * leaves a requirements*.txt line unpinned (organisers must install the exact versions),
+  * seeds randomness with anything but 42 (story F-4: use common.SEED). Only literals are
+    judged: random_state=0, seed=None, default_rng(), np.random.seed(1). An estimator that
+    never sets random_state at all is NOT caught; reviewers still check for that.
 
 Run locally before pushing:  python scripts/check_rules.py
 """
@@ -45,6 +48,24 @@ IMAGE_DIRS_ALLOWED = ("tests/fixtures/", "docs/")
 WARN_BYTES = 50 * 1024 * 1024
 MAX_BYTES = 95 * 1024 * 1024  # GitHub rejects files over 100 MB
 PIN_RE = re.compile(r"^[A-Za-z0-9_.\-\[\],]+==[^=\s]+(\s*;.*)?$")
+SEED_VALUE = 42
+SEED_KWARG_RE = re.compile(r"\b(?:random_state|seed)\s*=\s*(None|-?\d+)\b")
+SEED_CALL_RE = re.compile(r"\b(?:default_rng|RandomState|np\.random\.seed|random\.seed)\(\s*([^)]*?)\s*\)")
+
+
+def seed_violations(text: str) -> list[tuple[int, str]]:
+    """(line number, snippet) for every literal seed that is not 42; comments are ignored."""
+    found = []
+    for line_no, line in enumerate(text.splitlines(), 1):
+        code = line.split("#", 1)[0]
+        for match in SEED_KWARG_RE.finditer(code):
+            if match.group(1) != str(SEED_VALUE):
+                found.append((line_no, match.group(0)))
+        for match in SEED_CALL_RE.finditer(code):
+            arg = match.group(1)
+            if arg in ("", "None") or (re.fullmatch(r"-?\d+", arg) and arg != str(SEED_VALUE)):
+                found.append((line_no, match.group(0)))
+    return found
 
 
 def tracked_files() -> list[Path]:
@@ -110,6 +131,8 @@ def check(files: list[Path]) -> tuple[list[str], list[str]]:
         for needle, why in BANNED_CALLS.items():
             if needle in text:
                 errors.append(f"{rel}: uses {needle} ({why})")
+        for line_no, snippet in seed_violations(text):
+            errors.append(f"{rel}:{line_no}: random seed must be 42 (use common.SEED), found '{snippet}'")
         if CASCADE_RE.search(text):
             errors.append(f"{rel}: refers to a pretrained OpenCV cascade")
     return errors, warnings
