@@ -1,11 +1,11 @@
 # Fill in each member's GitHub username (without @) before running scripts/setup_github.py.
 # Roles come from the team plan. Used for CODEOWNERS (required reviewers) and collaborator invites.
 members:
-  A1: {name: "Member 1", github: ""}  # Detector lead
+  A1: {name: "Member 1", github: "vinbhagat"}  # Detector lead
   A2: {name: "Member 2", github: ""}  # Detector improvements and analysis
-  B1: {name: "Member 3", github: ""}  # Classifier lead
+  B1: {name: "Member 3", github: "yashgoyani"}  # Classifier lead
   B2: {name: "Member 4", github: ""}  # Experiments and integration
-  M5: {name: "Member 5", github: ""}  # Infra, evaluation and slides (repo owner)
+  M5: {name: "Member 5", github: "pradeepgokul96"}  # Infra, evaluation and slides (repo owner)
 
 # Cross-track review: each folder needs approval from a member of the OTHER track or M5,
 # so everyone learns both tracks for the viva.
