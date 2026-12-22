@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
-SEED = 42
+from common import SEED
 
 
 class LeakageError(AssertionError):

@@ -5,17 +5,23 @@ Fails the build when the code:
   * calls a pretrained OpenCV detector (Haar/LBP cascades, default HOG people detector, cv2.dnn),
   * commits pretrained weight files or cascade XMLs,
   * commits a file too large for GitHub, or images outside tests/fixtures and docs/,
-  * leaves a requirements*.txt line unpinned (organisers must install the exact versions).
+  * leaves a requirements*.txt line unpinned (organisers must install the exact versions),
+  * seeds randomness with anything but 42 (story F-4: use common.SEED). Only literals are
+    judged (random_state=0, seed: int = 0, seed=None, default_rng(), np.random.seed(1)), and
+    comments and strings are ignored. NOT caught, so reviewers still check: an estimator that
+    never sets random_state, argparse default=0, random.Random(0), check_random_state(0).
 
 Run locally before pushing:  python scripts/check_rules.py
 """
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import subprocess
 import sys
+import tokenize
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +51,45 @@ IMAGE_DIRS_ALLOWED = ("tests/fixtures/", "docs/")
 WARN_BYTES = 50 * 1024 * 1024
 MAX_BYTES = 95 * 1024 * 1024  # GitHub rejects files over 100 MB
 PIN_RE = re.compile(r"^[A-Za-z0-9_.\-\[\],]+==[^=\s]+(\s*;.*)?$")
+SEED_VALUE = 42
+SEED_KWARG_RE = re.compile(r"\b(?:random_state|seed)\s*(?::\s*[\w.\[\]| ]+)?=\s*(None|-?\d+)\b")
+SEED_CALL_RE = re.compile(r"\b(?:default_rng|RandomState|np\.random\.seed|random\.seed)\(\s*([^)]*?)\s*\)")
+PROSE_TOKENS = {tokenize.COMMENT, tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", tokenize.STRING)}
+
+
+def _code_only(text: str) -> str:
+    """The source with comments and string contents blanked out, keeping line and column positions."""
+    lines = text.splitlines(keepends=True)
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    except (tokenize.TokenError, SyntaxError):  # e.g. notebook magics: fall back to dropping comments
+        return "".join(line.split("#", 1)[0] + ("\n" if line.endswith("\n") else "") for line in lines)
+    masked = [list(line) for line in lines]
+    for tok in tokens:
+        if tok.type not in PROSE_TOKENS:
+            continue
+        (row, col), (end_row, end_col) = tok.start, tok.end
+        for r in range(row, end_row + 1):
+            chars = masked[r - 1]
+            stop = end_col if r == end_row else len(chars)
+            for c in range(col if r == row else 0, stop):
+                if chars[c] != "\n":
+                    chars[c] = " "
+    return "".join("".join(chars) for chars in masked)
+
+
+def seed_violations(text: str) -> list[tuple[int, str]]:
+    """(line number, snippet) for every literal seed that is not 42; comments and strings are ignored."""
+    code = _code_only(text)
+    found = []
+    for match in SEED_KWARG_RE.finditer(code):
+        if match.group(1) != str(SEED_VALUE):
+            found.append((code.count("\n", 0, match.start()) + 1, match.group(0)))
+    for match in SEED_CALL_RE.finditer(code):
+        arg = match.group(1)
+        if arg in ("", "None") or (re.fullmatch(r"-?\d+", arg) and arg != str(SEED_VALUE)):
+            found.append((code.count("\n", 0, match.start()) + 1, " ".join(match.group(0).split())))
+    return sorted(found)
 
 
 def tracked_files() -> list[Path]:
@@ -110,6 +155,8 @@ def check(files: list[Path]) -> tuple[list[str], list[str]]:
         for needle, why in BANNED_CALLS.items():
             if needle in text:
                 errors.append(f"{rel}: uses {needle} ({why})")
+        for line_no, snippet in seed_violations(text):
+            errors.append(f"{rel}:{line_no}: random seed must be 42 (use common.SEED), found '{snippet}'")
         if CASCADE_RE.search(text):
             errors.append(f"{rel}: refers to a pretrained OpenCV cascade")
     return errors, warnings

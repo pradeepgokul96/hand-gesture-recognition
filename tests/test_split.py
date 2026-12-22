@@ -7,7 +7,7 @@ from common.split import LeakageError, assert_no_leak, grouped_folds, person_spl
 
 @pytest.fixture
 def frame():
-    rng = np.random.default_rng(0)
+    rng = np.random.default_rng(42)
     users = np.repeat([f"u{i}" for i in range(40)], 5)
     labels = rng.choice(["call", "fist", "palm"], size=len(users))
     return pd.DataFrame({"user_id": users, "label": labels})
@@ -34,3 +34,10 @@ def test_every_fold_is_person_independent(frame):
 def test_leak_is_caught():
     with pytest.raises(LeakageError):
         assert_no_leak(["u1", "u2"], ["u2", "u3"])
+
+
+def test_common_seed_is_shared():
+    import common
+    import common.split
+
+    assert common.SEED == 42 and common.split.SEED is common.SEED
