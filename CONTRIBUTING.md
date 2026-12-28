@@ -45,7 +45,7 @@ Nobody can push straight to `main`, including the repo owner. A pull request can
 
 ## Rules of the road
 
-- Use `common/split.py` for every split and `common/metrics.py` for every score. Never write your own.
+- Use `common/split.py` for every split and `common/metrics.py` for every score. Never write your own. Get train and validation with `train_val(df)`, which reads the committed `splits/person_split.csv` (see `splits/README.md`).
 - Add a row to `experiments/log.csv` for every experiment, including the ones that did not help (the course requires honest reporting).
 - Data, caches (`.npy`) and scratch models stay out of git (see `.gitignore`). Only the final models go in `trackA/models/` and `trackB/models/`.
 - New work that is not in the backlog: open an issue with the **User story** template first.
