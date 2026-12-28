@@ -1,1 +1,2 @@
 date,owner,story,track,change,parameters,val_metric,val_score,time_per_image_ms,commit,kept,notes
+2026-12-28,pradeepgokul96,S-4,delivery,wider banned-method check in scripts/check_rules.py,"24 new tests; requirements, comma and dynamic imports, from cv2 import dnn, sklearn MLP, OpenCV DNN face models, more weight formats, joblib-only model folders",rule violations in the repo,0,,3f51cbf,yes,"Every model trained by the team still needs a manual check at zip time; MLP banned as a neural network, team to confirm"
