@@ -30,8 +30,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def features(crop):
-    """Turn one crop into a feature vector. Baseline in B-2; improved in B-3 to B-5."""
-    raise NotImplementedError("features not built yet (story B-2)")
+    """Turn one crop into a feature vector: the B-2 baseline until B-3 to B-5 improve it."""
+    from trackB.baseline import baseline_features
+
+    return baseline_features(crop)
 
 
 def main(argv: list[str] | None = None) -> int:
