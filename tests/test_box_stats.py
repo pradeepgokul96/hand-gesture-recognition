@@ -1,6 +1,7 @@
 """Story F-6: box statistics for search scales, aspect ratios and the fallback box."""
 
 import importlib.util
+import json
 from pathlib import Path
 
 import numpy as np
@@ -94,24 +95,53 @@ def test_prior_box_is_clipped_into_the_image():
     assert prior[0] + prior[2] <= 1 and prior[1] + prior[3] <= 1
 
 
+def load_script():
+    spec = importlib.util.spec_from_file_location("box_stats_script", ROOT / "scripts" / "box_stats.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
+def write_course_data(tmp_path):
+    """Three photos; photo c belongs to a validation person (fold 0) and must be left out."""
+    csv = tmp_path / "train.csv"
+    csv.write_text(
+        "image_id,sign,x,y,w,h,user_id\na,call,0.1,0.2,0.2,0.4,u1\nb,call,0.4,0.4,0.2,0.2,u2\n"
+        "c,fist,0.0,0.0,0.9,0.9,u3\n"
+    )
+    split = tmp_path / "split.csv"
+    split.write_text("image_id,user_id,fold\na,u1,1\nb,u2,2\nc,u3,0\n")
+    return csv, split
+
+
 def test_script_writes_stats_and_prior(tmp_path, capsys):
     cv2 = pytest.importorskip("cv2")
     images = tmp_path / "images" / "call"
     images.mkdir(parents=True)
     cv2.imwrite(str(images / "a.jpg"), np.zeros((200, 100, 3), np.uint8))
     cv2.imwrite(str(images / "b.png"), np.zeros((100, 200, 3), np.uint8))
-    csv = tmp_path / "train.csv"
-    csv.write_text(
-        "image_id,sign,x,y,w,h,user_id\na,call,0.1,0.2,0.2,0.4,u1\na,fist,0.6,0.2,0.2,0.2,u1\n"
-        "b,call,0.4,0.4,0.2,0.2,u2\n"
-    )
-    spec = importlib.util.spec_from_file_location("box_stats_script", ROOT / "scripts" / "box_stats.py")
-    script = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(script)
+    csv, split = write_course_data(tmp_path)
     out, prior = tmp_path / "out", tmp_path / "prior.json"
-    args = ["--annotations", str(csv), "--images", str(tmp_path / "images"), "--out", str(out)]
-    assert script.main([*args, "--prior", str(prior)]) == 0
+    args = ["--annotations", str(csv), "--split", str(split), "--out", str(out), "--prior", str(prior)]
+    assert load_script().main([*args, "--images", str(tmp_path / "images")]) == 0
     for name in ("summary.json", "aspect_ratios.csv", "centre_heatmap.csv", "centre_heatmap.png"):
         assert (out / name).exists(), name
-    assert len(box_stats.load_prior(prior)) == 4
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["rows"] == 2 and summary["images_read_for_pixel_sizes"] == 2
+    assert box_stats.load_prior(prior) == box_stats.prior_box(
+        table([["a", "call", "u1", 0.1, 0.2, 0.2, 0.4], ["b", "call", "u2", 0.4, 0.4, 0.2, 0.2]])
+    )
     assert '"box_height_px"' in capsys.readouterr().out
+
+
+def test_script_without_photos_skips_pixel_stats(tmp_path, capsys):
+    pytest.importorskip("cv2")
+    csv, split = write_course_data(tmp_path)
+    out, prior = tmp_path / "out", tmp_path / "prior.json"
+    args = ["--annotations", str(csv), "--split", str(split), "--out", str(out), "--prior", str(prior)]
+    assert load_script().main(args) == 0
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["box_height_px"] is None and summary["images_read_for_pixel_sizes"] == 0
+    assert not (out / "aspect_ratios.csv").exists()
+    assert prior.exists()
+    assert "pixel heights and pixel aspect ratios skipped" in capsys.readouterr().out
