@@ -1,7 +1,7 @@
 """HOG features for hand and background windows (story A-1).
 
 Positives are the ground-truth box grown by a 10% margin on each side, cut with the
-shared common.crops.make_crop (square around the centre, padded) and resized to a
+shared common.crops.square_window (square around the centre, padded) and resized to a
 64x64 grayscale window. Negatives are random square windows from the same photo that
 overlap the hand box with IoU < 0.1. A-5 later shrinks predicted boxes by 1/1.2 to
 undo the margin.
@@ -15,7 +15,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from common import split
-from common.crops import make_crop
+from common.crops import square_window
 from common.metrics import iou
 
 WINDOW = 64
@@ -57,7 +57,7 @@ def hog_features(window: np.ndarray) -> np.ndarray:
 
 def positive_window(gray: np.ndarray, box_px: Sequence[float]) -> np.ndarray:
     """The hand box plus a 10% margin on each side, as a 64x64 window."""
-    return make_crop(gray, box_px, margin=POS_MARGIN, size=WINDOW)
+    return square_window(gray, box_px, margin=POS_MARGIN, size=WINDOW)
 
 
 def window_side(box_px: Sequence[float]) -> float:
@@ -111,7 +111,7 @@ def windows_for_image(
     box_px = box_to_pixels(box, width, height)
     windows = [positive_window(gray, box_px)]
     for neg in negative_boxes(width, height, box_px, image_rng(image_id), n=n_negatives):
-        windows.append(make_crop(gray, neg, margin=0.0, size=WINDOW))
+        windows.append(square_window(gray, neg, margin=0.0, size=WINDOW))
     features = np.stack([hog_features(w) for w in windows])
     labels = np.zeros(len(windows), dtype=np.int8)
     labels[0] = 1
