@@ -1,32 +1,99 @@
 """Hand crops shared by Track B training, Track B prediction and the pipeline (story B-1).
 
-Training and prediction must call the same function so the classifier always
-sees crops made the same way. Before relying on the defaults, compare them with
-the organisers' crops (margin, padding, size) and adjust here only.
+make_crop() follows the organisers' crop recipe (crop_recipe.py in the Track B data,
+the function that made the Track B test crops) step by step and uses Pillow for the
+resize, so our training crops are made exactly like the test crops:
+
+1. Convert the normalised box to pixels.
+2. Enlarge it by 10% of its width on the left and right and 10% of its height on the
+   top and bottom, then clip it to the image.
+3. Cut the crop.
+4. Pad the shorter side with black, centring the crop, until it is square.
+5. Resize to 64x64 with Pillow's LANCZOS filter.
+
+Crops come back as BGR uint8 arrays, the same as cv2.imread gives for a saved crop, so
+training (make_crop) and trackB/predict.py (reading the organisers' crop files) feed the
+same kind of array to the features. Open photos with load_photo() rather than
+cv2.imread: Pillow decodes JPEGs the way the organisers' recipe did.
+
+square_window() is Track A's sliding-window cut (pixel box, square around its centre,
+padded outside the photo); it is not used for Track B.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 
-import cv2
 import numpy as np
 
 CROP_SIZE = 64
+MARGIN = 0.10
 
 
-def make_crop(
+def load_photo(path: str | Path):
+    """A photo as an RGB Pillow image, decoded as the organisers' recipe decodes it."""
+    from PIL import Image
+
+    with Image.open(path) as image:
+        return image.convert("RGB")
+
+
+def _to_pil(image):
+    from PIL import Image
+
+    if isinstance(image, Image.Image):
+        return image.convert("RGB")
+    if isinstance(image, (str, Path)):
+        return load_photo(image)
+    array = np.asarray(image)
+    if array.ndim == 2:
+        return Image.fromarray(array).convert("RGB")
+    if array.ndim == 3 and array.shape[2] == 3:
+        return Image.fromarray(np.ascontiguousarray(array[..., ::-1]))  # BGR -> RGB
+    raise ValueError(f"expected a grayscale or BGR image, got shape {array.shape}")
+
+
+def make_crop(image, box: Sequence[float], size: int = CROP_SIZE, margin: float = MARGIN) -> np.ndarray:
+    """The organisers' 64x64 hand crop for a normalised [x, y, w, h] box, as a BGR array.
+
+    `image` may be a Pillow image, a path, or a numpy array from cv2 (BGR or grayscale).
+    """
+    from PIL import Image
+
+    x, y, w, h = (float(v) for v in box)
+    if w <= 0 or h <= 0:
+        raise ValueError(f"box has no area: {box}")
+    pil = _to_pil(image)
+    W, H = pil.size
+    x0, y0, bw, bh = x * W, y * H, w * W, h * H
+    left = max(0.0, x0 - margin * bw)
+    top = max(0.0, y0 - margin * bh)
+    right = min(float(W), x0 + bw + margin * bw)
+    bottom = min(float(H), y0 + bh + margin * bh)
+    crop = pil.crop((int(round(left)), int(round(top)), int(round(right)), int(round(bottom))))
+    cw, ch = crop.size
+    side = max(cw, ch, 1)
+    square = Image.new("RGB", (side, side), (0, 0, 0))
+    square.paste(crop, ((side - cw) // 2, (side - ch) // 2))
+    rgb = np.asarray(square.resize((size, size), Image.LANCZOS))
+    return np.ascontiguousarray(rgb[..., ::-1])  # RGB -> BGR
+
+
+def square_window(
     image: np.ndarray,
     box: Sequence[float],
     margin: float = 0.0,
     size: int = CROP_SIZE,
     pad_value: int = 0,
 ) -> np.ndarray:
-    """Cut (x, y, w, h) out of `image`, pad it to a square and resize to size x size.
+    """Track A window: cut a pixel (x, y, w, h) box as a square around its centre, resized.
 
     `margin` grows the box by that fraction of its width/height on each side.
-    Parts of the box outside the image are filled with `pad_value`.
+    Parts of the square outside the image are filled with `pad_value`.
     """
+    import cv2
+
     x, y, w, h = (float(v) for v in box)
     if w <= 0 or h <= 0:
         raise ValueError(f"box has no area: {box}")
