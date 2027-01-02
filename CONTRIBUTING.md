@@ -50,6 +50,23 @@ Nobody can push straight to `main`, including the repo owner. A pull request can
 - Data, caches (`.npy`) and scratch models stay out of git (see `.gitignore`). Only the final models go in `trackA/models/` and `trackB/models/`.
 - New work that is not in the backlog: open an issue with the **User story** template first.
 
+## Running the steps that need the photos (GitHub Actions)
+
+The A-1 features and the F-6 pixel box statistics need the 7.9 GB of training photos. The
+**Photo runs** workflow downloads them from Kaggle onto a GitHub runner, runs both and keeps
+the statistics and numbers as a run artifact. The photos never leave the
+runner.
+
+One-time setup (repo owner):
+
+1. On Kaggle, open **Settings → API** and create an API token. Copy it; Kaggle shows it once.
+2. In this repo, open **Settings → Secrets and variables → Actions → New repository secret**.
+   Name it `KAGGLE_API_TOKEN` and paste the token.
+
+To run: **Actions → Photo runs → Run workflow**. It takes about 45 minutes. Add the printed
+numbers (shown on the run page) to `experiments/log.csv`; the `photo-run-results` artifact
+holds the box statistics.
+
 ## Letting the bot move project-board cards (one-time, repo owner)
 
 Labels update with no setup. To also move cards on the project board:
