@@ -13,6 +13,7 @@ import numpy as np
 
 from trackB.baseline import baseline_features
 from trackB.extra_features import EXTRA_BLOCKS
+from trackB.shape_features import shape
 
 
 def hog(crop: np.ndarray, cell: int) -> np.ndarray:
@@ -43,6 +44,7 @@ def hog16(crop: np.ndarray) -> np.ndarray:
 
 BLOCKS = {"pixels": baseline_features, "hog8": hog8, "hog16": hog16}
 BLOCKS.update(EXTRA_BLOCKS)  # B-4: lbp, edges, colour
+BLOCKS["shape"] = shape  # B-5
 
 
 def compute(name: str, crops, workers: int = 1) -> np.ndarray:

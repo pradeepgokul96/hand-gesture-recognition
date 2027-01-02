@@ -1,0 +1,10 @@
+{
+  "box_xywh_normalised": [
+    0.4004,
+    0.398,
+    0.1567,
+    0.164
+  ],
+  "made_by": "scripts/box_stats.py (story F-6)",
+  "n_boxes": 66000
+}
