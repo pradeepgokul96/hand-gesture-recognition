@@ -1,7 +1,7 @@
 """Evaluate one saved Track B model on the validation people (story B-10).
 
-    python trackB/evaluate.py --model outputs/trackB_evaluation/model.joblib --features hog8 \\
-        --name "current model, not final" --charts docs/trackB
+    python trackB/evaluate.py --model trackB/models/classifier.joblib --features hog8 \\
+        --name "final model" --charts docs/trackB
 
 Works for any saved scikit-learn pipeline; --features names the blocks (trackB/features.py) it was
 trained on. Add --fit-b6 to first train the B-6 winner (RBF SVC) on 10,000 crops and save it at --model.
