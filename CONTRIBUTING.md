@@ -52,9 +52,9 @@ Nobody can push straight to `main`, including the repo owner. A pull request can
 
 ## Running the steps that need the photos (GitHub Actions)
 
-The A-1 features, the F-6 pixel box statistics and the B-2 baseline model need the 7.9 GB of
-training photos. The **Photo runs** workflow downloads them from Kaggle onto a GitHub runner,
-runs all three and keeps the model and numbers as a run artifact. The photos never leave the
+The A-1 features and the F-6 pixel box statistics need the 7.9 GB of training photos. The
+**Photo runs** workflow downloads them from Kaggle onto a GitHub runner, runs both and keeps
+the statistics and numbers as a run artifact. The photos never leave the
 runner.
 
 One-time setup (repo owner):
@@ -63,9 +63,9 @@ One-time setup (repo owner):
 2. In this repo, open **Settings → Secrets and variables → Actions → New repository secret**.
    Name it `KAGGLE_API_TOKEN` and paste the token.
 
-To run: **Actions → Photo runs → Run workflow**. It takes about an hour. Download the
-`photo-run-results` artifact from the run page, commit `trackB/models/classifier.joblib`, and
-add the printed numbers (shown on the run page) to `experiments/log.csv`.
+To run: **Actions → Photo runs → Run workflow**. It takes about 45 minutes. Add the printed
+numbers (shown on the run page) to `experiments/log.csv`; the `photo-run-results` artifact
+holds the box statistics.
 
 ## Letting the bot move project-board cards (one-time, repo owner)
 

@@ -1,4 +1,4 @@
-"""The photo-runs workflow keeps the Kaggle token safe and runs the three photo steps."""
+"""The photo-runs workflow keeps the Kaggle token safe and runs the photo steps."""
 
 from pathlib import Path
 
@@ -26,11 +26,12 @@ def test_token_is_read_only_and_used_in_one_step():
     assert with_secret == ["Download the course data from Kaggle"]
 
 
-def test_runs_the_three_photo_steps_and_keeps_results():
+def test_runs_the_photo_steps_and_keeps_results():
     data, _ = load()
     text = WORKFLOW.read_text(encoding="utf-8")
-    for command in ("scripts/box_stats.py", "trackB/train_baseline.py", "trackA/make_features.py"):
+    for command in ("scripts/box_stats.py", "trackA/make_features.py"):
         assert command in text
+    assert "train_baseline" not in text  # Track B's final model is trained and committed; never overwrite it
     upload = [s for s in data["jobs"]["photo-runs"]["steps"] if "upload-artifact" in str(s.get("uses"))]
-    assert upload and "classifier.joblib" in upload[0]["with"]["path"]
+    assert upload and "box_prior.json" in upload[0]["with"]["path"]
     assert "data/" not in upload[0]["with"]["path"]  # the photos are never uploaded

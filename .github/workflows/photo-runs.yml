@@ -1,11 +1,11 @@
 # Runs the steps that need the 7.9 GB of course photos (A-1 features, F-6 pixel box
-# statistics, B-2 baseline model) on a GitHub runner, so nobody has to download them.
+# statistics) on a GitHub runner, so nobody has to download them.
 #
 # Start it by hand: Actions tab -> "Photo runs" -> Run workflow. It needs the repository
 # secret KAGGLE_API_TOKEN (see CONTRIBUTING.md). Only people with write access can start
 # it, and it never runs on pull requests, so the token is never exposed to a fork.
-# The photos stay on the runner and are deleted with it; only the model, the box
-# statistics and the printed numbers are kept, as a run artifact.
+# The photos stay on the runner and are deleted with it; only the box statistics and
+# the printed numbers are kept, as a run artifact.
 name: Photo runs
 
 on:
@@ -75,11 +75,6 @@ jobs:
           python scripts/box_stats.py --annotations "$TRAIN_CSV" --images "$PHOTOS" --sample 3000 \
             --out outputs/box_stats | tee outputs/f6.txt
 
-      - name: B-2 baseline classifier
-        run: |
-          python trackB/train_baseline.py --annotations "$TRAIN_CSV" --photos "$PHOTOS" | tee outputs/b2.txt
-          ls -l trackB/models/classifier.joblib | tee -a outputs/b2.txt
-
       - name: A-1 HOG features
         run: |
           python trackA/make_features.py --annotations "$TRAIN_CSV" --images "$PHOTOS" \
@@ -89,7 +84,7 @@ jobs:
       - name: Results summary
         if: always()
         run: |
-          for f in outputs/f6.txt outputs/b2.txt outputs/a1.txt; do
+          for f in outputs/f6.txt outputs/a1.txt; do
             [ -f "$f" ] || continue
             { echo "### $f"; echo '```'; cat "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           done
@@ -102,6 +97,5 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
           path: |
-            trackB/models/classifier.joblib
             trackA/models/box_prior.json
             outputs/
