@@ -4,7 +4,7 @@ members:
   A1: {name: "Member 1", github: "vinbhagat"}  # Detector lead
   A2: {name: "Member 2", github: ""}  # Detector improvements and analysis
   B1: {name: "Member 3", github: "yashgoyani"}  # Classifier lead
-  B2: {name: "Member 4", github: ""}  # Experiments and integration
+  B2: {name: "Member 4", github: "jinalshah19"}  # Experiments and integration
   M5: {name: "Member 5", github: "pradeepgokul96"}  # Infra, evaluation and slides (repo owner)
 
 # Cross-track review: each folder needs approval from a member of the OTHER track or M5,
