@@ -95,3 +95,10 @@ def test_predict_writes_labels_for_crops(tmp_path):
     result = subprocess.run([*cmd, "--model", str(model_path)], capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
     assert pd.read_csv(out).values.tolist() == [["a", "fist"], ["b", "palm"]]
+
+
+def test_the_baseline_never_overwrites_the_final_model_by_default():
+    from trackB import predict, train_baseline
+
+    assert train_baseline.DEFAULT_MODEL != predict.DEFAULT_MODEL
+    assert train_baseline.DEFAULT_MODEL.parent.name == "outputs"

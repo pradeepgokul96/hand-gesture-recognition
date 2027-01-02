@@ -5,8 +5,9 @@
 Takes 10,000 random training crops (seed 42) from the saved person split, cut with the
 organisers' recipe (common.crops.make_crop), trains StandardScaler + SVC(RBF, C=1,
 gamma='scale'), scores macro-F1 on the validation people and saves the model to
-trackB/models/classifier.joblib, which trackB/predict.py loads. Pass --crops instead of
---photos if you already have 64x64 crops saved as <image_id>.png or .jpg.
+outputs/baseline.joblib. trackB/predict.py does not use it: the final model comes from
+trackB/train_final.py. Pass --crops instead of --photos if you already have 64x64 crops saved
+as <image_id>.png or .jpg.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from common.metrics import macro_f1  # noqa: E402
 from common.split import SEED, SPLIT_PATH, train_val  # noqa: E402
 from trackB.baseline import N_TRAIN, baseline_features, baseline_model  # noqa: E402
 
-DEFAULT_MODEL = ROOT / "trackB" / "models" / "classifier.joblib"
+DEFAULT_MODEL = ROOT / "outputs" / "baseline.joblib"  # never the final model
 SUFFIXES = (".jpg", ".jpeg", ".png")
 
 

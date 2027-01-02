@@ -86,7 +86,7 @@ The five worst pairs make up 46% of all errors. Each pair has 2,200 crops.
 | palm / stop | 32 | 6.5% | 18 `palm` called `stop`, 14 the other way |
 | one / peace | 31 | 6.3% | 14 `one` called `peace`, 17 the other way |
 
-The explanations below come from looking at the misclassified crops. They fit what the pictures show, but no
+The explanations below come from looking at the misclassified crops (Claude Code did this, not a team member). They fit what the pictures show, but no
 experiment here proves them.
 
 - **one / two_up.** In `two_up` the two fingers touch, so they look like one thick finger. The outline is
@@ -199,13 +199,14 @@ People with few photos are harder for the model:
 | 21 to 50 | 128 | 4,282 | 2.0% (1.5 to 2.5) | 2.5% |
 | over 50 | 54 | 4,197 | 2.7% (1.9 to 3.8) | 3.3% |
 
-All of these people are new to the model, so it has not memorised anyone. I do not know the reason. It
+All of these people are new to the model, so it has not memorised anyone. The reason is not known. It
 matters for the headline number: if the test set has more people with few photos than fold 0, expect a
 lower score.
 
 ## Are some labels wrong?
 
-Probably a few, but not enough to explain the errors. I looked at two sets of misclassified crops:
+Probably a few, but not enough to explain the errors. Claude Code looked at two sets of misclassified crops
+(no team member has checked them yet):
 
 | Set | Looked at | Label probably wrong | Borderline |
 | --- | --- | --- | --- |
