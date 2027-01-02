@@ -5,8 +5,9 @@
 Takes 10,000 random training crops (seed 42) from the saved person split, cut with the
 organisers' recipe (common.crops.make_crop), trains StandardScaler + SVC(RBF, C=1,
 gamma='scale'), scores macro-F1 on the validation people and saves the model to
-trackB/models/classifier.joblib, which trackB/predict.py loads. Pass --crops instead of
---photos if you already have 64x64 crops saved as <image_id>.png or .jpg.
+outputs/baseline.joblib. trackB/predict.py does not use it: the final model comes from
+trackB/train_final.py. Pass --crops instead of --photos if you already have 64x64 crops saved
+as <image_id>.png or .jpg.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -27,31 +29,50 @@ from common.metrics import macro_f1  # noqa: E402
 from common.split import SEED, SPLIT_PATH, train_val  # noqa: E402
 from trackB.baseline import N_TRAIN, baseline_features, baseline_model  # noqa: E402
 
-DEFAULT_MODEL = ROOT / "trackB" / "models" / "classifier.joblib"
+DEFAULT_MODEL = ROOT / "outputs" / "baseline.joblib"  # never the final model
 SUFFIXES = (".jpg", ".jpeg", ".png")
 
 
-def find(folder: Path, image_id: str) -> Path:
-    for suffix in SUFFIXES:
-        path = folder / f"{image_id}{suffix}"
-        if path.exists():
-            return path
-    for path in folder.rglob(f"{image_id}.*"):
-        if path.suffix.lower() in SUFFIXES:
-            return path
-    raise FileNotFoundError(f"no file for {image_id} under {folder}")
+def paths_for(df, folder: Path) -> list[Path]:
+    """The image file of every row, or one error naming the images that have no file.
+
+    The folder is listed once: searching it again for every image is slow when the photos
+    sit in per-class subfolders. If an image has several files, the least nested one wins,
+    then the order in SUFFIXES.
+    """
+    files = [p for p in folder.rglob("*") if p.suffix.lower() in SUFFIXES]
+    files.sort(key=lambda p: (len(p.parts), SUFFIXES.index(p.suffix.lower()), str(p)))
+    by_id = {}
+    for path in files:
+        by_id.setdefault(path.stem, path)
+    missing = [i for i in df["image_id"] if i not in by_id]
+    if missing:
+        raise FileNotFoundError(f"{len(missing)} image(s) have no file under {folder}, e.g. {missing[:5]}")
+    return [by_id[i] for i in df["image_id"]]
 
 
-def crop_for(row, photos: Path | None, crops: Path | None) -> np.ndarray:
-    if crops is not None:
+def crop_for(row, path: Path, ready_made: bool) -> np.ndarray:
+    if ready_made:
         import cv2
 
-        return cv2.imread(str(find(crops, row.image_id)))
-    return make_crop(load_photo(find(photos, row.image_id)), (row.x, row.y, row.w, row.h))
+        crop = cv2.imread(str(path))
+        if crop is None:  # cv2 returns None instead of raising
+            raise ValueError("not a readable image")
+        return crop
+    return make_crop(load_photo(path), (row.x, row.y, row.w, row.h))
 
 
-def features_for(df, photos, crops) -> np.ndarray:
-    return np.stack([baseline_features(crop_for(row, photos, crops)) for row in df.itertuples(index=False)])
+def features_for(df, paths: list[Path], ready_made: bool) -> np.ndarray:
+    """One row of 784 values per crop. Bad files are collected so one run names them all."""
+    features, bad = [], []
+    for row, path in zip(df.itertuples(index=False), paths, strict=True):
+        try:
+            features.append(baseline_features(crop_for(row, path, ready_made)))
+        except (OSError, ValueError, SyntaxError) as error:  # Pillow raises SyntaxError for some bad PNGs
+            bad.append(f"{path}: {error}")
+    if bad:
+        raise ValueError(f"{len(bad)} file(s) could not be used:\n" + "\n".join(bad[:20]))
+    return np.stack(features)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -74,21 +95,31 @@ def main(argv: list[str] | None = None) -> int:
     if args.n_val and args.n_val < len(val):
         val = val.sample(args.n_val, random_state=SEED)
 
-    start = time.perf_counter()
-    X_train = features_for(train, args.photos, args.crops)
-    model = baseline_model(SEED).fit(X_train, train["label"].to_numpy())
-    train_s = time.perf_counter() - start
+    # Everything that can go wrong with the inputs or the output folder happens before the slow fit.
+    args.model.parent.mkdir(parents=True, exist_ok=True)
+    rows = pd.concat([train, val])
+    paths = paths_for(rows, args.crops or args.photos)
 
     start = time.perf_counter()
-    X_val = features_for(val, args.photos, args.crops)
+    X = features_for(rows, paths, ready_made=args.crops is not None)
+    read_ms = 1000 * (time.perf_counter() - start) / len(rows)
+    X_train, X_val = X[: len(train)], X[len(train) :]
+
+    start = time.perf_counter()
+    model = baseline_model(SEED).fit(X_train, train["label"].to_numpy())
+    fit_s = time.perf_counter() - start
+
+    start = time.perf_counter()
     predicted = model.predict(X_val)
-    ms = 1000 * (time.perf_counter() - start) / max(len(val), 1)
+    predict_ms = 1000 * (time.perf_counter() - start) / len(val)
     score = macro_f1(val["label"].to_numpy(), predicted)
 
-    args.model.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(model, args.model)
-    print(f"trained on {len(train)} crops in {train_s:.0f} s; validation: {len(val)} crops")
-    print(f"validation macro-F1 {score:.4f}; {ms:.1f} ms per crop; saved {args.model}")
+    joblib.dump(model, args.model, compress=3)  # lossless; about half the size, under the 50 MB warning
+    print(f"trained on {len(train)} crops; validation: {len(val)} crops")
+    print(
+        f"read and features {read_ms:.1f} ms per crop; fit {fit_s:.1f} s; predict {predict_ms:.2f} ms per crop"
+    )
+    print(f"validation macro-F1 {score:.4f}; saved {args.model}")
     return 0
 
 
