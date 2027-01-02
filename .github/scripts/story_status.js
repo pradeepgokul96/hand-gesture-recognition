@@ -8,11 +8,15 @@ const STATUS_LABELS = {
   'Done': null, // a closed issue needs no label
 };
 const ALL_STATUS_LABELS = Object.values(STATUS_LABELS).filter(Boolean);
-const LINK_RE = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\s+#(\d+)/gi;
+const LINK_RE = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\s+#(\d+)/gi;
 
-function linkedIssues(body) {
+// Issue numbers the PR body links to; closingOnly keeps Closes/Fixes/Resolves and drops Refs.
+function linkedIssues(body, closingOnly = false) {
   const numbers = new Set();
-  for (const match of (body || '').matchAll(LINK_RE)) numbers.add(Number(match[1]));
+  for (const match of (body || '').matchAll(LINK_RE)) {
+    if (closingOnly && /^refs?$/i.test(match[1])) continue;
+    numbers.add(Number(match[2]));
+  }
   return [...numbers];
 }
 
@@ -37,9 +41,13 @@ function targets(context) {
 
   if (eventName === 'pull_request') {
     const pr = payload.pull_request;
-    let status;
-    if (payload.action === 'closed') status = pr.merged ? 'Done' : 'In progress';
-    else status = pr.draft ? 'In progress' : 'In review';
+    if (payload.action === 'closed') {
+      // A merged Closes/Fixes PR finishes its story; a merged Refs PR was partial work,
+      // so that story goes back to In progress.
+      const closing = new Set(pr.merged ? linkedIssues(pr.body, true) : []);
+      return linkedIssues(pr.body).map((n) => [n, closing.has(n) ? 'Done' : 'In progress']);
+    }
+    const status = pr.draft ? 'In progress' : 'In review';
     return linkedIssues(pr.body).map((n) => [n, status]);
   }
   return [];
@@ -54,7 +62,13 @@ async function setLabel(github, repo, number, status, core) {
   }
   const current = issue.labels.map((l) => (typeof l === 'string' ? l : l.name));
   for (const name of current.filter((l) => ALL_STATUS_LABELS.includes(l) && l !== STATUS_LABELS[status])) {
-    await github.rest.issues.removeLabel({ ...repo, issue_number: number, name });
+    try {
+      await github.rest.issues.removeLabel({ ...repo, issue_number: number, name });
+    } catch (err) {
+      // Another run on the same issue (for example the PR merge and the issue closing) got there first.
+      if (err.status !== 404) throw err;
+      core.info(`#${number} no longer has "${name}"`);
+    }
   }
   const wanted = STATUS_LABELS[status];
   if (wanted && !current.includes(wanted)) {
@@ -126,3 +140,4 @@ module.exports = async ({ github, context, core }) => {
 
 module.exports.linkedIssues = linkedIssues;
 module.exports.targets = targets;
+module.exports.setLabel = setLabel;
