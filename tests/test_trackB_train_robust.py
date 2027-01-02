@@ -115,5 +115,5 @@ def test_saved_model_is_compressed_and_predicts_the_same(data, monkeypatch):
     path = data / "model.joblib"
     joblib.dump(fitted[0], data / "plain.joblib")
     assert path.stat().st_size < 0.8 * (data / "plain.joblib").stat().st_size
-    X = np.random.default_rng(0).random((50, 784), dtype=np.float32)
+    X = np.random.default_rng(42).random((50, 784), dtype=np.float32)
     assert np.array_equal(joblib.load(path).decision_function(X), fitted[0].decision_function(X))
