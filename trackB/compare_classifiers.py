@@ -5,8 +5,11 @@
 Every model sees the same HOG 8x8 values, the same 10,000 training crops as B-2 and the same
 person folds. Each fold 1-4 is held out once while the model trains on the other three; the winner
 is chosen from those four scores. Each model is then fitted on all 10,000 crops and scored on
-fold 0, only to confirm the choice. Models run one after another on one thread, so times compare.
-Settings are fixed here in advance; tuning them is story B-7.
+fold 0, only to confirm the choice. Every fit and prediction uses one thread. Settings are fixed
+here, not searched; tuning them is story B-7.
+
+Models can run in separate processes (--models, each with its own --out); join their results with
+    python trackB/compare_classifiers.py --merge a.csv b.csv
 """
 
 from __future__ import annotations
@@ -41,7 +44,9 @@ FEATURES = ["hog8"]
 # The comparison: scikit-learn defaults, except where a comment gives the reason.
 MODELS = {
     "RBF SVC": lambda: SVC(random_state=SEED, **SVC_PARAMS),  # the B-2 settings
-    "LinearSVC": lambda: LinearSVC(C=1.0, max_iter=5000, random_state=SEED),  # room to converge
+    # C=1 was tried first and dropped: one fit had not finished after 8 minutes. C=0.01 was chosen for
+    # speed after the run had begun, not by comparing scores. dual=False suits more crops than values.
+    "LinearSVC": lambda: LinearSVC(C=0.01, dual=False, max_iter=5000, random_state=SEED),
     "Logistic regression": lambda: LogisticRegression(C=1.0, max_iter=1000),  # room to converge
     "Random forest": lambda: RandomForestClassifier(n_estimators=300, random_state=SEED),  # steadier vote
     # early stopping would hold out random crops, not people, so it is off
@@ -50,7 +55,6 @@ MODELS = {
 }
 # Not candidates: one other setting each, to see whether a default held the simple models back.
 CHECKS = {
-    "LinearSVC C=0.01": lambda: LinearSVC(C=0.01, max_iter=5000, random_state=SEED),
     "Logistic regression C=0.01": lambda: LogisticRegression(C=0.01, max_iter=1000),
     "kNN k=15": lambda: KNeighborsClassifier(n_neighbors=15),
 }
@@ -150,7 +154,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--n-train", type=int, default=N_TRAIN)
     parser.add_argument("--split", type=Path, default=SPLIT_PATH)
     parser.add_argument("--out", type=Path, help="CSV with one row per model and fold")
+    parser.add_argument("--merge", type=Path, nargs="+", help="only print the table of these saved CSVs")
     args = parser.parse_args(argv)
+    if args.merge:
+        print(markdown(summarise(pd.concat([pd.read_csv(path) for path in args.merge]))))
+        return 0
     print(markdown(summarise(compare(args.models, args.cache, args.n_train, args.split, args.out))))
     return 0
 

@@ -98,3 +98,5 @@ def test_script_prints_the_table_and_saves_every_fold(cached, capsys):
     assert len(lines) == 4 and lines[0].startswith("| Model | CV macro-F1")
     saved = pd.read_csv(cached / "out.csv")
     assert len(saved) == 10 and saved.macro_f1.between(0, 1).all()
+    assert cc.main(["--merge", str(cached / "out.csv")]) == 0
+    assert capsys.readouterr().out.splitlines() == lines
