@@ -41,18 +41,28 @@ def image_path(root: Path, image_id: str) -> Path:
 def build(
     df: pd.DataFrame, images: Path, n_negatives: int = N_NEGATIVES
 ) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """Features for every photo, written into one preallocated array so memory stays near the final size."""
     import cv2
 
-    feats, labels, ids = [], [], []
+    rows = len(df) * (1 + n_negatives)
+    X = y = None
+    ids: list[str] = []
+    n = 0
     for row in df.itertuples(index=False):
         image = cv2.imread(str(image_path(images, row.image_id)))
         if image is None:
             raise ValueError(f"could not read image for {row.image_id}")
-        X, y = windows_for_image(image, (row.x, row.y, row.w, row.h), row.image_id, n_negatives)
-        feats.append(X)
-        labels.append(y)
-        ids.extend([row.image_id] * len(y))
-    return np.concatenate(feats), np.concatenate(labels), ids
+        feats, labels = windows_for_image(image, (row.x, row.y, row.w, row.h), row.image_id, n_negatives)
+        if X is None:
+            X = np.empty((rows, feats.shape[1]), dtype=np.float32)
+            y = np.empty(rows, dtype=np.int8)
+        X[n : n + len(labels)] = feats
+        y[n : n + len(labels)] = labels
+        ids.extend([row.image_id] * len(labels))
+        n += len(labels)
+    if X is None:
+        return np.empty((0, 0), dtype=np.float32), np.empty(0, dtype=np.int8), ids
+    return X[:n], y[:n], ids
 
 
 def main(argv: list[str] | None = None) -> int:

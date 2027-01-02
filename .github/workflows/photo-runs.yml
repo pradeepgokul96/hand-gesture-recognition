@@ -1,0 +1,107 @@
+# Runs the steps that need the 7.9 GB of course photos (A-1 features, F-6 pixel box
+# statistics, B-2 baseline model) on a GitHub runner, so nobody has to download them.
+#
+# Start it by hand: Actions tab -> "Photo runs" -> Run workflow. It needs the repository
+# secret KAGGLE_API_TOKEN (see CONTRIBUTING.md). Only people with write access can start
+# it, and it never runs on pull requests, so the token is never exposed to a fork.
+# The photos stay on the runner and are deleted with it; only the model, the box
+# statistics and the printed numbers are kept, as a run artifact.
+name: Photo runs
+
+on:
+  workflow_dispatch:
+    inputs:
+      a1_limit:
+        description: "Photos per subset for the A-1 feature run (0 = all)"
+        default: "0"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: photo-runs
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+  COMPETITION: e-pgd-pml-fall-2026_a
+
+jobs:
+  photo-runs:
+    name: Photo runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space for the photos
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install exact pinned requirements and the Kaggle CLI
+        run: pip install -r requirements.txt kaggle==2.2.6
+
+      - name: Download the course data from Kaggle
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          if [ -z "$KAGGLE_API_TOKEN" ]; then
+            echo "::error::Add the KAGGLE_API_TOKEN repository secret first (see CONTRIBUTING.md)."
+            exit 1
+          fi
+          mkdir -p data
+          kaggle competitions download -c "$COMPETITION" -p data -q
+          zip=$(ls data/*.zip)
+          csv=$(unzip -Z1 "$zip" | grep -E '(^|/)train\.csv$' | head -1)
+          root=$(dirname "$csv")
+          unzip -q "$zip" "$csv" "$root/photos/train/*" -d data
+          rm "$zip"
+          echo "TRAIN_CSV=data/$csv" >> "$GITHUB_ENV"
+          echo "PHOTOS=data/$root/photos/train" >> "$GITHUB_ENV"
+          echo "photos: $(ls "data/$root/photos/train" | wc -l)"
+          df -h /
+
+      - name: F-6 box statistics with pixel sizes
+        run: |
+          mkdir -p outputs
+          python scripts/box_stats.py --annotations "$TRAIN_CSV" --images "$PHOTOS" --sample 3000 \
+            --out outputs/box_stats | tee outputs/f6.txt
+
+      - name: B-2 baseline classifier
+        run: |
+          python trackB/train_baseline.py --annotations "$TRAIN_CSV" --photos "$PHOTOS" | tee outputs/b2.txt
+          ls -l trackB/models/classifier.joblib | tee -a outputs/b2.txt
+
+      - name: A-1 HOG features
+        run: |
+          python trackA/make_features.py --annotations "$TRAIN_CSV" --images "$PHOTOS" \
+            --limit "${{ inputs.a1_limit }}" --out cache/trackA | tee outputs/a1.txt
+          du -sh cache/trackA | tee -a outputs/a1.txt
+
+      - name: Results summary
+        if: always()
+        run: |
+          for f in outputs/f6.txt outputs/b2.txt outputs/a1.txt; do
+            [ -f "$f" ] || continue
+            { echo "### $f"; echo '```'; cat "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Keep the model and statistics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: photo-run-results
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            trackB/models/classifier.joblib
+            trackA/models/box_prior.json
+            outputs/
