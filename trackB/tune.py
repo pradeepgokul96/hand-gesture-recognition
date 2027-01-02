@@ -71,11 +71,24 @@ GRIDS = {
             "clf__gamma": [SCALE / 4, SCALE, SCALE * 4],
         },
     ),
+    # Chosen after the coarse search: its best settings were C=10 with gamma between 1/1764 and 4/1764 and
+    # 100 to 400 PCA values. Two settings without PCA are kept, so that it gets a fair chance too.
+    "fine": (
+        svc_model,
+        [
+            {
+                "pca": [pca(100), pca(150), pca(200), pca(300)],
+                "clf__C": [3.0, 10.0, 30.0],
+                "clf__gamma": [SCALE, SCALE * 1.5, SCALE * 2, SCALE * 3],
+            },
+            {"pca": [NO_PCA], "clf__C": [10.0], "clf__gamma": [SCALE * 1.5, SCALE * 2]},
+        ],
+    ),
     "logreg": (logreg_model, {"clf__C": [0.001, 0.003, 0.01, 0.03, 0.1]}),
 }
 
 
-def search(model: Pipeline, grid: dict, X, rows: pd.DataFrame, jobs: int = 1, verbose: int = 0):
+def search(model: Pipeline, grid: dict | list[dict], X, rows: pd.DataFrame, jobs: int = 1, verbose: int = 0):
     """Fitted GridSearchCV (no refit) and the CPU seconds it used, worker processes included."""
     folds = list(grouped_folds(rows))  # StratifiedGroupKFold on user_id, and checks that no person is shared
     grid_search = GridSearchCV(
