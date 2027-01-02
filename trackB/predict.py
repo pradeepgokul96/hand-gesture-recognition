@@ -30,10 +30,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def features(crop):
-    """Turn one crop into a feature vector: the B-2 baseline until B-3 to B-5 improve it."""
-    from trackB.baseline import baseline_features
+    """Turn one crop into the 1,764 HOG values the final model was trained on (trackB/train_final.py)."""
+    import cv2
 
-    return baseline_features(crop)
+    from trackB.features import hog8
+
+    if crop.shape[:2] != (64, 64):  # the organisers' crops are 64x64; HOG needs exactly that
+        crop = cv2.resize(crop, (64, 64), interpolation=cv2.INTER_AREA)
+    return hog8(crop)
 
 
 def load_crops(paths):
