@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 DEFAULT_MODEL = Path(__file__).resolve().parent / "models" / "classifier.joblib"
-# Set these to the exact columns in the Track B sample submission on Kaggle.
-CSV_COLUMNS = ["image_id", "label"]
+# Same columns as the Track B sample submission on Kaggle.
+CSV_COLUMNS = ["id", "label"]
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 
 
