@@ -86,7 +86,10 @@ HOG), the change in fitting time, and for tuned models the whole B-7 search (4,6
   change, not an exact amount of variance.
 - **One training sample per size.** The ranges cover the choice of validation people, not of training crops.
 - **Fold 0 has been used in several stories**, so small differences on it should not be trusted.
-- **CPU times are approximate.** Four models were trained at the same time, which slows each one down.
+- **CPU times are approximate, and probably too high.** Four models were trained at the same time. In story B-10
+  the same tuned fit on 66,000 crops took 34 CPU seconds, not 158. The B-7 search also shared the laptop. The
+  conclusion does not depend on this: if the search had needed only a fifth of its CPU time, tuning would gain
+  about 0.05 per CPU-hour, still well below the 0.17 of 66,000 crops.
 
 ## Run it again
 
