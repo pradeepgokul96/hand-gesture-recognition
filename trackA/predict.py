@@ -16,8 +16,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 DEFAULT_MODEL = Path(__file__).resolve().parent / "models" / "detector.joblib"
-# Set these to the exact columns in the Track A sample submission on Kaggle.
-CSV_COLUMNS = ["image_id", "x", "y", "w", "h"]
+# Same columns as the Track A sample submission on Kaggle. Boxes are fractions of the image
+# width and height, with (x, y) the top-left corner.
+CSV_COLUMNS = ["id", "x", "y", "w", "h"]
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 
 
@@ -30,8 +31,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def detect(model, image):
-    """Return one (x, y, w, h) box in original pixels. Filled in by stories A-3 to A-5."""
-    raise NotImplementedError("detector not built yet (stories A-3 to A-5)")
+    """Return one (x, y, w, h) box in original pixels; main() converts it to fractions.
+
+    Filled in by stories A-3 to A-5.
+    """
+    from trackA.detector import best_box
+    from trackA.features import to_gray
+
+    height, width = image.shape[:2]
+    # a photo too small to scan gets the whole photo until A-4 adds the fallback box
+    return best_box(to_gray(image), model) or (0, 0, width, height)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -53,7 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         for path in images:
             image = cv2.imread(str(path))
             x, y, w, h = detect(model, image)
-            writer.writerow([path.stem, x, y, w, h])
+            height, width = image.shape[:2]
+            writer.writerow([path.stem, x / width, y / height, w / width, h / height])
     print(f"wrote {len(images)} rows to {args.output}")
     return 0
 
