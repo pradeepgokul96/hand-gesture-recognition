@@ -27,11 +27,13 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
+from threadpoolctl import threadpool_limits
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from common.split import SEED, SPLIT_PATH, grouped_folds  # noqa: E402
+from common.metrics import macro_f1  # noqa: E402
+from common.split import SEED, SPLIT_PATH, assert_no_leak, grouped_folds  # noqa: E402
 from trackB.baseline import N_TRAIN, SVC_PARAMS  # noqa: E402
 from trackB.compare_classifiers import FEATURES  # noqa: E402
 from trackB.dataset import load_cache, split_indices  # noqa: E402
@@ -58,6 +60,17 @@ def svc_model() -> Pipeline:
 def logreg_model() -> Pipeline:
     return Pipeline(
         [("scale", StandardScaler()), ("pca", NO_PCA), ("clf", LogisticRegression(max_iter=1000))]
+    )
+
+
+# The best cross-validation mean of the coarse and finer searches: 0.9374 (untuned: 0.9263).
+TUNED_PARAMS = {"pca_size": 150, "C": 10.0, "gamma": 2 * SCALE}
+
+
+def tuned_model() -> Pipeline:
+    """A new, unfitted pipeline with the chosen settings."""
+    return svc_model().set_params(
+        pca=pca(TUNED_PARAMS["pca_size"]), clf__C=TUNED_PARAMS["C"], clf__gamma=TUNED_PARAMS["gamma"]
     )
 
 
@@ -140,6 +153,33 @@ def load_training(cache: Path, n_train: int = N_TRAIN, split: Path = SPLIT_PATH)
     return combine(FEATURES, crops, cache, train), rows.iloc[train].reset_index(drop=True)
 
 
+def confirm(cache: Path, n_train: int = N_TRAIN, split: Path = SPLIT_PATH) -> dict:
+    """Fit the chosen settings on the whole training sample, then score fold 0.
+
+    The untuned model is only timed here, under the same conditions; its fold-0 score is in B-6.
+    """
+    rows, crops = load_cache(cache)
+    train, val = split_indices(rows, n_train, split)
+    assert_no_leak(rows["user_id"].iloc[train], rows["user_id"].iloc[val])
+    y = rows["label"].to_numpy()
+    X, X_val = (combine(FEATURES, crops, cache, part) for part in (train, val))
+    result = {}
+    for name, model in (("tuned", tuned_model()), ("untuned", svc_model())):
+        with threadpool_limits(1):
+            start = time.process_time()
+            model.fit(X, y[train])
+            fitted = time.process_time()
+            predicted = model.predict(X_val)
+            done = time.process_time()
+        if name == "tuned":
+            result["macro_f1"] = macro_f1(y[val], predicted)
+            result["variance_kept"] = float(model["pca"].explained_variance_ratio_.sum())
+        result[f"{name}_fit_cpu_s"] = fitted - start
+        result[f"{name}_predict_cpu_ms"] = 1000 * (done - fitted) / len(val)
+        result[f"{name}_support_vectors"] = int(model["clf"].n_support_.sum())
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--cache", type=Path, default=ROOT / "cache")
@@ -148,8 +188,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--n-train", type=int, default=N_TRAIN)
     parser.add_argument("--split", type=Path, default=SPLIT_PATH)
     parser.add_argument("--out", type=Path, help="start of the CSV names, e.g. cache/b7")
+    parser.add_argument("--confirm", action="store_true", help="score the chosen settings on fold 0")
     args = parser.parse_args(argv)
-    X, rows = load_training(args.cache, args.n_train, args.split)
+    if args.grid:
+        X, rows = load_training(args.cache, args.n_train, args.split)
     for name in args.grid:
         model, grid = GRIDS[name]
         start = time.perf_counter()
@@ -162,6 +204,9 @@ def main(argv: list[str] | None = None) -> int:
             f"{name}: {len(table)} settings, {cpu:.0f} CPU s, {time.perf_counter() - start:.0f} s on the clock"
         )
         print(table.drop(columns="search_cpu_s").round(5).to_string(), flush=True)
+    if args.confirm:
+        for name, value in confirm(args.cache, args.n_train, args.split).items():
+            print(f"{name}: {value:.4f}")
     return 0
 
 

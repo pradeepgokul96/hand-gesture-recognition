@@ -106,3 +106,23 @@ def test_search_data_never_contains_fold_0(cached, people):
     _, used = tune.load_training(cached, n_train=100, split=cached / "split.csv")
     assert len(used) == 100
     assert not set(used.user_id) & set(rows.user_id[fold == 0])
+
+
+def test_tuned_model_has_the_logged_settings_and_is_new_each_time():
+    model = tune.tuned_model()
+    assert model is not tune.tuned_model()
+    assert [name for name, _ in model.steps] == ["scale", "pca", "clf"]
+    assert model["pca"].n_components == tune.TUNED_PARAMS["pca_size"]
+    assert (model["clf"].C, model["clf"].gamma) == (tune.TUNED_PARAMS["C"], tune.TUNED_PARAMS["gamma"])
+
+
+def test_script_searches_saves_and_confirms(cached, capsys, monkeypatch):
+    monkeypatch.setitem(tune.TUNED_PARAMS, "pca_size", 3)
+    monkeypatch.setitem(tune.GRIDS, "coarse", (tune.svc_model, SMALL_GRID))
+    args = ["--cache", cached, "--split", cached / "split.csv", "--n-train", 100, "--jobs", 1]
+    args += ["--grid", "coarse", "--out", cached / "b7", "--confirm"]
+    assert tune.main([str(a) for a in args]) == 0
+    saved = pd.read_csv(cached / "b7_coarse.csv")
+    assert len(saved) == 4 and saved.cv_mean.between(0, 1).all() and (saved.search_cpu_s > 0).all()
+    printed = capsys.readouterr().out
+    assert "coarse: 4 settings" in printed and "macro_f1: " in printed
