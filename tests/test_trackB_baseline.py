@@ -6,6 +6,7 @@ import pytest
 
 from trackB import train_baseline
 from trackB.baseline import SVC_PARAMS, baseline_features, baseline_model
+from trackB.features import hog8
 
 
 def test_features_are_784_values_in_0_1():
@@ -79,14 +80,16 @@ def test_predict_writes_labels_for_crops(tmp_path):
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent
-    X = np.stack([baseline_features(np.full((64, 64), v, np.uint8)) for v in (0, 0, 255, 255)])
+    black, half = np.zeros((64, 64, 3), np.uint8), np.zeros((64, 64, 3), np.uint8)
+    half[:, 32:] = 255  # predict.py uses HOG, which sees edges and not plain brightness
+    X = np.stack([hog8(crop) for crop in (black, black, half, half)])
     model = baseline_model(42).fit(X, ["fist", "fist", "palm", "palm"])
     model_path = tmp_path / "m.joblib"
     joblib.dump(model, model_path)
     crops = tmp_path / "crops"
     crops.mkdir()
-    cv2.imwrite(str(crops / "a.png"), np.zeros((64, 64, 3), np.uint8))
-    cv2.imwrite(str(crops / "b.png"), np.full((64, 64, 3), 255, np.uint8))
+    cv2.imwrite(str(crops / "a.png"), black)
+    cv2.imwrite(str(crops / "b.png"), half)
     out = tmp_path / "sub.csv"
     cmd = [sys.executable, str(root / "trackB" / "predict.py"), "--input", str(crops), "--output", str(out)]
     result = subprocess.run([*cmd, "--model", str(model_path)], capture_output=True, text=True, timeout=120)

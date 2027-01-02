@@ -4,17 +4,27 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from common.data import CLASSES
 from trackB import predict
-from trackB.baseline import baseline_features, baseline_model
+from trackB.baseline import baseline_model
+from trackB.features import hog8
 
 cv2 = pytest.importorskip("cv2")
 joblib = pytest.importorskip("joblib")
 
 
+def half_bright(height=64, width=64):
+    """A bright right half. HOG sees edges only, so a plain bright crop would look like a black one."""
+    crop = np.zeros((height, width, 3), np.uint8)
+    crop[:, width // 2 :] = 255
+    return crop
+
+
 @pytest.fixture
 def run(tmp_path):
-    """Run predict.py on tmp_path/crops with a tiny model: dark crops are fist, bright are palm."""
-    X = np.stack([baseline_features(np.full((64, 64), v, np.uint8)) for v in (0, 0, 255, 255)])
+    """Run predict.py on tmp_path/crops with a tiny model: black crops are fist, half-bright are palm."""
+    black = np.zeros((64, 64, 3), np.uint8)
+    X = np.stack([predict.features(crop) for crop in (black, black, half_bright(), half_bright())])
     joblib.dump(baseline_model(42).fit(X, ["fist", "fist", "palm", "palm"]), tmp_path / "m.joblib")
     (tmp_path / "crops").mkdir()
     out = tmp_path / "sub.csv"
@@ -27,8 +37,8 @@ def run(tmp_path):
     return _run
 
 
-def save_bright(path, height=64):
-    assert cv2.imwrite(str(path), np.full((height, 64, 3), 255, np.uint8))
+def save_bright(path, height=64, width=64):
+    assert cv2.imwrite(str(path), half_bright(height, width))
 
 
 @pytest.mark.parametrize("content", [b"", b"not an image"], ids=["empty", "garbage"])
@@ -48,8 +58,25 @@ def test_non_square_image_still_gets_a_row(run, tmp_path, capsys):
     save_bright(tmp_path / "crops" / "b.png", height=60)
     code, rows = run()
     assert code == 0
-    assert [row[0] for row in rows] == ["a", "b"] and rows[0][1] == "palm"
+    assert rows == [["a", "palm"], ["b", "fist"]]  # b is scored as a black crop
     assert "b.png" in capsys.readouterr().err
+
+
+def test_square_crop_of_another_size_is_resized(run, tmp_path, capsys):
+    save_bright(tmp_path / "crops" / "a.png", height=100, width=100)
+    assert run() == (0, [["a", "palm"]])
+    assert "warning" not in capsys.readouterr().err
+
+
+def test_features_match_the_ones_the_model_was_trained_on():
+    crop = np.random.default_rng(42).integers(0, 256, (64, 64, 3), dtype=np.uint8)
+    assert np.array_equal(predict.features(crop), hog8(crop))
+
+
+def test_shipped_model_takes_these_features_and_knows_the_15_gestures():
+    model = joblib.load(predict.DEFAULT_MODEL)
+    assert model.n_features_in_ == len(predict.features(half_bright()))
+    assert list(model.classes_) == sorted(CLASSES)
 
 
 def test_folder_with_no_usable_crop_fails(run, tmp_path, capsys):

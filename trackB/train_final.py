@@ -1,8 +1,8 @@
 """Train the final Track B model: tuned RBF SVC on HOG, all training people (story B-10).
 
-    python trackB/train_final.py --cache cache --model trackB/models/classifier.joblib
-    python trackB/train_final.py --cache cache --model with_flips.joblib --flips      # the flip test
-    python trackB/train_final.py --cache cache --compare real.joblib with_flips.joblib
+    python trackB/train_final.py --cache cache --flips --model trackB/models/classifier.joblib
+    python trackB/train_final.py --cache cache --model outputs/real.joblib            # without flips
+    python trackB/train_final.py --cache cache --compare outputs/real.joblib trackB/models/classifier.joblib
 
 Trains on the 66,000 crops of folds 1 to 4, saves the model, then loads the saved file and scores it on
 fold 0. So the file in trackB/models/ is exactly the model that was measured. It is not trained again
