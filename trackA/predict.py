@@ -31,7 +31,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def detect(model, image):
     """Return one (x, y, w, h) box in original pixels. Filled in by stories A-3 to A-5."""
-    raise NotImplementedError("detector not built yet (stories A-3 to A-5)")
+    from trackA.detector import best_box
+    from trackA.features import to_gray
+
+    height, width = image.shape[:2]
+    # a photo too small to scan gets the whole photo until A-4 adds the fallback box
+    return best_box(to_gray(image), model) or (0, 0, width, height)
 
 
 def main(argv: list[str] | None = None) -> int:
